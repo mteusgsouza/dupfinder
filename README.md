@@ -158,3 +158,7 @@ Para rodar os testes:
 ```powershell
 .venv\Scripts\python -m unittest
 ```
+
+## Licença
+
+[MIT](LICENSE). Você pode usar, modificar e distribuir, desde que mantenha o aviso de autoria.

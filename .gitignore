@@ -2,3 +2,5 @@
 __pycache__/
 historico.json
 .claude/historico-teste.json
+build/
+dist/

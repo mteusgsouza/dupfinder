@@ -3,19 +3,17 @@ import threading
 import webbrowser
 from pathlib import Path
 
-from .server import create_server
-
-HISTORY = Path(__file__).parent.parent / "historico.json"
+from .server import create_server, history_path
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="dupfinder", description="Acha imagens repetidas.")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--no-browser", action="store_true", help="não abre o navegador")
-    parser.add_argument("--history", type=Path, default=HISTORY, help="arquivo do contador")
+    parser.add_argument("--history", type=Path, help="arquivo do contador")
     options = parser.parse_args()
 
-    server = create_server(options.port, options.history)
+    server = create_server(options.port, options.history or history_path())
     address = f"http://127.0.0.1:{server.server_port}/"
     print(f"DupFinder aberto em {address}")
     print("Deixe esta janela aberta enquanto usa. Para encerrar, feche-a.", flush=True)

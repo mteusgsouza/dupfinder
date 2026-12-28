@@ -16,11 +16,21 @@ O DupFinder faz a parte chata:
 - **Deixa a decisão com você.** Nada sai da pasta sem confirmação, e dá para restaurar depois.
 - **Corta PNG e JPEG sem perder qualidade**, sem precisar abrir outro programa.
 
-A tela abre no navegador, mas tudo roda no seu computador. Nenhuma imagem é enviada para a internet.
+Tudo roda no seu computador. Nenhuma imagem é enviada para a internet.
 
-## Como instalar e abrir
+## Como abrir
 
-Você precisa do Windows e do [Python](https://www.python.org/downloads/) 3.12 ou mais novo.
+O DupFinder funciona no Windows 10 e 11, de duas formas. A tela e o total de imagens removidas são os mesmos nas duas.
+
+### Pelo programa (.exe)
+
+`DupFinder.exe` abre em uma janela própria e não precisa de instalação nem do Python. Ele leva alguns segundos para abrir.
+
+O programa não tem assinatura digital, que é paga. Por isso, se você baixou o arquivo, o Windows pode mostrar "O Windows protegeu o computador". Clique em **Mais informações** e depois em **Executar assim mesmo**. Se preferir não confiar no arquivo pronto, use o código, como explicado a seguir, ou [gere o seu .exe](#gerar-o-exe).
+
+### Pelo código
+
+Você precisa do [Python](https://www.python.org/downloads/) 3.12 ou mais novo.
 
 1. Nesta página, clique em **Code** e depois em **Download ZIP**. Extraia o arquivo em uma pasta.
 2. Dê dois cliques em `DupFinder.bat`.
@@ -71,7 +81,7 @@ Clique na imagem para ampliar.
 
 ### Total já removido
 
-No alto fica o total que já foi para a Lixeira, somando todas as vezes que você usou o programa. Para zerar, feche o DupFinder e apague o arquivo `historico.json`.
+No alto fica o total que já foi para a Lixeira, somando todas as vezes que você usou o programa. Para zerar, feche o DupFinder e apague o arquivo `historico.json`, que fica na pasta `%LOCALAPPDATA%\DupFinder`. Cole esse endereço no Explorador de Arquivos para chegar lá.
 
 ## Cortar e editar
 
@@ -142,8 +152,10 @@ O servidor é Python puro, sem framework, e a tela é HTML, CSS e JavaScript sem
 | `dupfinder/scene.py` | Decide quais imagens diferentes mostram a mesma cena |
 | `dupfinder/server.py` | Servidor local que atende a tela |
 | `dupfinder/web/` | A tela |
+| `dupfinder/window.py` | Janela própria, usada pelo .exe |
 | `dupfinder/crop.py` e `dupfinder/saving.py` | Corte sem perda e troca segura do arquivo |
 | `dupfinder/trash.py` | Lixeira e pasta separada |
+| `exe/` | Geração do .exe |
 
 Abra o `DupFinder.bat` uma vez para criar o ambiente. Depois, para rodar pelo terminal:
 
@@ -159,6 +171,20 @@ Para rodar os testes:
 .venv\Scripts\python -m unittest
 ```
 
+### Gerar o .exe
+
+```powershell
+.venv\Scripts\python -m pip install -r exe\requirements.txt
+```
+
+```powershell
+.venv\Scripts\python exe\build.py
+```
+
+O resultado fica na pasta `dist`: o `DupFinder.exe` e o `LICENCAS.txt`, com as licenças das bibliotecas que vão dentro dele. Ao distribuir o programa, mande os dois juntos.
+
 ## Licença
 
-[MIT](LICENSE). Você pode usar, modificar e distribuir, desde que mantenha o aviso de autoria.
+O código usa a licença [MIT](LICENSE). Você pode usar, modificar e distribuir, desde que mantenha o aviso de autoria.
+
+O `DupFinder.exe` leva junto bibliotecas de outras pessoas. As que leem HEIC são GPL, então o .exe como um todo segue a GPL. Os detalhes estão no `LICENCAS.txt` que o acompanha.

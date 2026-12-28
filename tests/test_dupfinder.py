@@ -267,6 +267,50 @@ class RemovalTest(FolderTest):
         history.add(10)
         self.assertEqual((history.count, server.History(path).bytes), (1, 10))
 
+    def test_history_moves_out_of_the_program_folder(self):
+        old = self.root / "app" / "historico.json"
+        old.parent.mkdir()
+        old.write_text('{"count": 3, "bytes": 30}', "utf-8")
+        code = old.parent / "dupfinder" / "server.py"
+        local = self.root / "local"
+        with mock.patch.object(server, "__file__", str(code)), mock.patch.dict(os.environ, LOCALAPPDATA=str(local)):
+            path = server.history_path()
+            self.assertEqual(path, local / "DupFinder" / "historico.json")
+            self.assertEqual(server.History(path).count, 3)
+            self.assertFalse(old.exists())
+            os.remove(path)  # zerado pela pessoa: não pode voltar
+            self.assertEqual(server.History(server.history_path()).count, 0)
+
+    def test_history_creates_its_folder(self):
+        path = self.root / "nova" / "historico.json"
+        server.History(path).add(10)
+        self.assertEqual(server.History(path).bytes, 10)
+
+    def test_closing_stops_between_files(self):
+        started, release = threading.Event(), threading.Event()
+        gone = []
+
+        def slow(path, root, use_bin):
+            started.set()
+            release.wait(5)
+            gone.append(path)
+
+        with mock.patch("dupfinder.trash.discard", side_effect=slow):
+            self.app.start_removal(self.app.scan_id, [self.ids["a.png"], self.ids["b.png"]])
+            self.assertTrue(started.wait(5))
+            closing = threading.Thread(target=self.app.close)
+            closing.start()
+            closing.join(0.1)
+            self.assertTrue(closing.is_alive())  # espera o arquivo que já começou
+            release.set()
+            closing.join(5)
+            self.assertFalse(closing.is_alive())
+            done = len(gone)
+            time.sleep(0.05)
+            self.assertEqual(len(gone), done)  # depois de fechar, nada mais sai
+            self.app.disk.release()
+            self.wait()
+
     def test_rejects_old_scan_and_unknown_ids(self):
         with self.assertRaises(server.UserError):
             self.app.start_removal(self.app.scan_id - 1, [self.ids["b.png"]])
@@ -298,6 +342,11 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.status("/../server.py"), 404)
         self.assertEqual(self.status("/api/cancel", {}), 403)
         self.assertEqual(self.status("/api/cancel", {}, X_DupFinder="1"), 200)
+
+    def test_folder_window_can_be_replaced(self):
+        other = server.create_server(0, pick=lambda start: start + "/escolhida")
+        self.addCleanup(other.server_close)
+        self.assertEqual(other.RequestHandlerClass.pick("C:"), "C:/escolhida")
 
 
 if __name__ == "__main__":

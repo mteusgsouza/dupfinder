@@ -7,6 +7,7 @@ import json
 import mimetypes
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -33,6 +34,20 @@ class UserError(Exception):
     """Erro com mensagem pronta para aparecer na tela."""
 
 
+def history_path() -> Path:
+    """Fora da pasta do programa: o .exe e o .bat somam no mesmo total, e atualizar não zera."""
+    local = os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local"
+    path = Path(local, "DupFinder", "historico.json")
+    old = Path(__file__).parent.parent / "historico.json"  # onde ficava antes
+    if old.exists() and not path.exists():
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(old, path)
+        except OSError:
+            return old
+    return path
+
+
 class History:
     """Quanto já foi para a Lixeira, somando todas as vezes que o app foi usado."""
 
@@ -53,6 +68,7 @@ class History:
         self.count += 1
         self.bytes += size
         if self.path:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
             fresh = self.path.with_suffix(".tmp")
             fresh.write_text(json.dumps({"count": self.count, "bytes": self.bytes}), "utf-8")
             os.replace(fresh, self.path)
@@ -277,10 +293,10 @@ class App:
                         raise OSError("o arquivo mudou depois da leitura")
                     with self.disk:
                         trash.discard(photo.path, self.root, self.use_bin)
+                        if self.use_bin:
+                            self._remember(photo.size)
                     removed.append(self.ids[photo.path])
                     freed += photo.size
-                    if self.use_bin:
-                        self._remember(photo.size)
                 except Exception as error:
                     why = getattr(error, "strerror", None) or str(error) or "motivo desconhecido"
                     name = os.path.relpath(photo.path, self.root)
@@ -404,6 +420,11 @@ class App:
         except OSError:
             pass  # o contador é só informativo: não pode virar erro de remoção
 
+    def close(self) -> None:
+        """Para o que estiver em andamento sem deixar nenhum arquivo pela metade."""
+        self.cancel.set()
+        self.disk.acquire()  # espera o arquivo atual e não deixa começar outro
+
     def _require_free(self) -> None:
         if self.phase in ("lendo", "conferindo", "apagando"):
             raise UserError("Espere a tarefa atual terminar.")
@@ -445,6 +466,7 @@ def _as_jpeg(data: bytes, limit: int, quality: int) -> bytes:
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     app: App
+    pick: Callable[[str], str]
 
     def log_message(self, *args) -> None:
         pass
@@ -510,7 +532,7 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(raw)
             match self.path:
                 case "/api/pick":
-                    return self._json({"path": _pick_folder(str(data.get("start", "")))})
+                    return self._json({"path": self.pick(str(data.get("start", "")))})
                 case "/api/scan":
                     self.app.start_scan(str(data["root"]), bool(data.get("recursive", True)))
                 case "/api/cancel":
@@ -546,6 +568,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class Server(ThreadingHTTPServer):
+    app: App
     daemon_threads = True
     # No Windows, True deixaria dois DupFinder abertos dividirem a mesma porta.
     allow_reuse_address = os.name != "nt"
@@ -555,9 +578,14 @@ class Server(ThreadingHTTPServer):
             super().handle_error(request, client_address)
 
 
-def create_server(port: int, history: Path | None = None) -> Server:
-    handler = type("BoundHandler", (Handler,), {"app": App(history)})
+def create_server(
+    port: int, history: Path | None = None, pick: Callable[[str], str] = _pick_folder
+) -> Server:
+    app = App(history)
+    handler = type("BoundHandler", (Handler,), {"app": app, "pick": staticmethod(pick)})
     try:
-        return Server(("127.0.0.1", port), handler)
+        server = Server(("127.0.0.1", port), handler)
     except OSError:
-        return Server(("127.0.0.1", 0), handler)
+        server = Server(("127.0.0.1", 0), handler)
+    server.app = app
+    return server

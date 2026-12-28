@@ -24,9 +24,12 @@ O DupFinder funciona no Windows 10 e 11, de duas formas. A tela e o total de ima
 
 ### Pelo programa (.exe)
 
-`DupFinder.exe` abre em uma janela própria e não precisa de instalação nem do Python. Ele leva alguns segundos para abrir.
+1. Abra a [página da versão mais recente](https://github.com/mteusgsouza/dupfinder/releases/latest) e baixe o `DupFinder.exe`.
+2. Dê dois cliques nele.
 
-O programa não tem assinatura digital, que é paga. Por isso, se você baixou o arquivo, o Windows pode mostrar "O Windows protegeu o computador". Clique em **Mais informações** e depois em **Executar assim mesmo**. Se preferir não confiar no arquivo pronto, use o código, como explicado a seguir, ou [gere o seu .exe](#gerar-o-exe).
+Ele abre em uma janela própria, em alguns segundos, e não precisa de instalação nem do Python.
+
+O programa não tem assinatura digital, que é paga. Por isso, na primeira vez, o Windows pode mostrar "O Windows protegeu o computador". Clique em **Mais informações** e depois em **Executar assim mesmo**. Se preferir não confiar no arquivo pronto, use o código, como explicado a seguir, ou [gere o seu .exe](#gerar-o-exe).
 
 ### Pelo código
 

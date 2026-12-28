@@ -1,0 +1,6 @@
+pillow>=12
+pillow-heif>=1.1
+numpy>=2.3
+jpeglib>=1.0
+send2trash>=2.0
+pywin32>=311; sys_platform == "win32"

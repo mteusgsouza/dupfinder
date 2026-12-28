@@ -13,6 +13,42 @@ let thumbs = new Map(); // id -> <img>, reaproveitada quando a lista muda, para 
 const cards = new Map(); // id -> { photo, card, frame, fate }
 const headers = new Map(); // grupo -> função que atualiza o cabeçalho
 
+// ---------------------------------------------------------------- idioma
+
+let language = navigator.language.startsWith("pt") ? "pt" : "en"; // até o servidor dizer qual é
+
+function t(key, ...data) {
+  const text = TEXTS[language][key];
+  return typeof text === "function" ? text(...data) : text;
+}
+
+/** Mensagem do servidor, que chega como { code, ...dados }. */
+const say = ({ code, ...data }) => t(code, data);
+
+function speak(name) {
+  language = name;
+  if (document.documentElement.dataset.language === name) return;
+  document.documentElement.dataset.language = name;
+  document.documentElement.lang = t("locale");
+  for (const node of document.querySelectorAll("[data-t]")) node.textContent = t(node.dataset.t);
+  for (const node of document.querySelectorAll("[data-t-label]")) node.ariaLabel = t(node.dataset.tLabel);
+  for (const node of document.querySelectorAll("[data-t-title]")) node.title = t(node.dataset.tTitle);
+  for (const node of document.querySelectorAll("[data-t-example]")) node.placeholder = t(node.dataset.tExample);
+  $("language").value = name;
+}
+
+$("language").onchange = async () => {
+  try {
+    state = await api("/api/language", { language: $("language").value });
+    hideToast();
+    $("start-error").textContent = "";
+    await smooth(() => { speak(state.language); showSent(); });
+  } catch (error) {
+    $("language").value = language;
+    complain(error);
+  }
+};
+
 // ---------------------------------------------------------------- utilidades
 
 async function api(path, body) {
@@ -26,10 +62,10 @@ async function api(path, body) {
     response = await fetch(path, options);
   } catch {
     waitForReturn();
-    throw new Error("O DupFinder está fechado. Abra o DupFinder.bat e deixe a janela preta aberta. Esta página volta a funcionar sozinha.");
+    throw new Error(t("closed"));
   }
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error);
+  if (!response.ok) throw new Error(say(data.error));
   return data;
 }
 
@@ -47,13 +83,14 @@ function waitForReturn() {
     }
     clearInterval(returning);
     returning = 0;
+    speak(now.language);
     const root = $("root").value || state?.root || "";
     hideToast();
     $("start-error").textContent = "";
     // Na tela inicial, um resultado antigo não deve pular na frente do que a pessoa ia fazer.
     if (!showing("start") || !["inicio", "pronto"].includes(now.phase)) await follow();
     if (!$("root").value) $("root").value = root;
-    if (now.phase === "inicio") toast("O DupFinder abriu de novo. Clique em Procurar repetidas.");
+    if (now.phase === "inicio") toast(t("reopened"));
   }, 1500);
 }
 
@@ -63,8 +100,7 @@ function make(tag, props = {}, ...children) {
   return node;
 }
 
-const number = (value) => value.toLocaleString("pt-BR");
-const plural = (n, one, many) => `${number(n)} ${n === 1 ? one : many}`;
+const number = (value) => value.toLocaleString(t("locale"));
 const total = (photos) => photos.reduce((sum, photo) => sum + photo.size, 0);
 
 function bytes(size) {
@@ -74,7 +110,7 @@ function bytes(size) {
   while (size >= 1000 && unit < 4) { size /= 1024; unit++; }
   // GB com uma casa sempre: de 12 para 12,4 GB é bastante imagem.
   const digits = unit >= 3 || (size < 10 && unit) ? 1 : 0;
-  return `${size.toLocaleString("pt-BR", { maximumFractionDigits: digits })} ${units[unit]}`;
+  return `${size.toLocaleString(t("locale"), { maximumFractionDigits: digits })} ${units[unit]}`;
 }
 
 const picture = (kind, photo) => `/${kind}/${scan}/${photo.id}?v=${photo.version}`;
@@ -146,17 +182,16 @@ const isOut = (photo) => choices.get(photo.id) ?? suggested(photo);
 const undecided = (photo) => photo.kind === "parecida" && !choices.has(photo.id);
 
 function reason(photo) {
-  if (photo.kind === "fica") return photo.reason;
-  if (photo.kind === "parecida") {
-    return photo.reason === "Mesma qualidade" ? "Parecida" : `Parecida. ${photo.reason}`;
-  }
-  const why = photo.reason === "Mesma qualidade" ? "Mesma imagem" : photo.reason;
-  return photo.copyOf ? `Cópia de ${photo.copyOf}. ${why}` : why;
+  const plain = photo.reason.code === "same_quality";
+  if (photo.kind === "fica") return say(photo.reason);
+  if (photo.kind === "parecida") return plain ? t("similar") : `${t("similar")}. ${say(photo.reason)}`;
+  const why = plain ? t("same_image") : say(photo.reason);
+  return photo.copyOf ? t("copy_of", photo.copyOf, why) : why;
 }
 
 function fate(photo) {
-  if (isOut(photo)) return "Sai";
-  return undecided(photo) ? "Você decide" : "Fica";
+  if (isOut(photo)) return t("fate_out");
+  return t(undecided(photo) ? "fate_open" : "fate_keep");
 }
 
 function decide(photos, out) {
@@ -182,28 +217,28 @@ function refresh() {
   const waiting = all.filter(undecided);
   roll($("out-count"), [out.length], number);
   roll($("out-size"), [total(out)], bytes);
-  $("out-count-label").textContent = out.length === 1 ? "imagem selecionada" : "imagens selecionadas";
-  $("out-size-label").textContent = state.useBin ? "para a Lixeira" : "para separar";
-  $("spoken").textContent = `${plural(out.length, "imagem selecionada", "imagens selecionadas")}, ${bytes(total(out))}`;
-  $("remove").textContent = state.useBin ? "Mover para a Lixeira…" : "Separar em outra pasta…";
+  $("out-count-label").textContent = t("selected", out.length);
+  $("out-size-label").textContent = t(state.useBin ? "to_bin" : "to_folder");
+  $("spoken").textContent = `${number(out.length)} ${t("selected", out.length)}, ${bytes(total(out))}`;
+  $("remove").textContent = t(state.useBin ? "remove_bin" : "remove_folder");
   $("remove").disabled = !out.length;
   $("accept-all").hidden = !waiting.length;
-  $("accept-all").textContent = `Marcar também ${plural(waiting.length, "parecida", "parecidas")}`;
+  $("accept-all").textContent = t("mark_similar", waiting.length);
 }
 
 function showSent() {
   const { count, bytes: size } = state.sent ?? { count: 0, bytes: 0 };
   const before = $("sent-value").shown?.[0];
   roll($("sent-value"), [count, size],
-    (n, b) => (n ? `${plural(n, "imagem", "imagens")}, ${bytes(b)}` : "Nada ainda"), 700);
-  $("sent-label").textContent = count > 1 ? "já foram para a Lixeira" : count ? "já foi para a Lixeira" : "foi para a Lixeira";
+    (n, b) => `${t("images", n)}, ${bytes(b)}`, 700);
+  $("sent-label").textContent = t("sent", count);
   if (before !== undefined && count > before) {
     $("sent").classList.remove("bump");
     void $("sent").offsetWidth; // reinicia a animação
     $("sent").classList.add("bump");
   }
-  $("start-sent").hidden = !count;
-  $("start-sent").textContent = `Até hoje, ${plural(count, "imagem foi", "imagens foram")} para a Lixeira pelo DupFinder, somando ${bytes(size)}.`;
+  $("sent").hidden = $("start-sent").hidden = !count;
+  $("start-sent").textContent = t("sent_total", count, bytes(size));
 }
 
 // ---------------------------------------------------------------- grupos
@@ -243,11 +278,11 @@ function thumb(photo, width) {
 function drawCard(photo, group) {
   const width = Math.round(Math.min(330, Math.max(170, (FRAME * photo.width) / photo.height)));
   const frame = make("button", { type: "button", className: "frame" }, thumb(photo, width), pencil(width));
-  frame.setAttribute("aria-label", `Selecionar ${photo.name} para sair`);
+  frame.setAttribute("aria-label", t("mark_this", photo.name));
   frame.onclick = () => decide([photo], !isOut(photo));
 
-  const zoom = make("button", { type: "button", className: "button small zoom", textContent: "Comparar" });
-  zoom.setAttribute("aria-label", `Comparar ${photo.name} com as outras`);
+  const zoom = make("button", { type: "button", className: "button small zoom", textContent: t("compare") });
+  zoom.setAttribute("aria-label", t("compare_this", photo.name));
   zoom.onclick = () => openViewer(group, group.indexOf(photo));
 
   const line = make("div", { className: "fate" });
@@ -266,8 +301,8 @@ function drawCard(photo, group) {
 
 function drawGroup(group, i) {
   const title = make("p", { className: "numbers" });
-  const accept = make("button", { type: "button", className: "button small", textContent: "Aceitar sugestão" });
-  const keep = make("button", { type: "button", className: "button small", textContent: "Manter todas" });
+  const accept = make("button", { type: "button", className: "button small", textContent: t("accept") });
+  const keep = make("button", { type: "button", className: "button small", textContent: t("keep_all") });
   accept.onclick = () => {
     choices.set(group[0].id, false);
     decide(group.slice(1), true);
@@ -276,8 +311,8 @@ function drawGroup(group, i) {
 
   headers.set(group, () => {
     const out = group.filter(isOut);
-    title.textContent = `${plural(group.length, "imagem", "imagens")}, ` +
-      (out.length === group.length ? "nenhuma fica" : out.length ? `${number(out.length)} para sair (${bytes(total(out))})` : "todas ficam");
+    title.textContent = `${t("images", group.length)}, ` + (out.length === group.length ? t("group_none_left")
+      : out.length ? t("group_out", out.length, bytes(total(out))) : t("group_all_stay"));
     accept.hidden = !isOut(group[0]) && group.slice(1).every(isOut);
     keep.hidden = !out.length;
   });
@@ -315,23 +350,19 @@ function render(data, least = 0) {
   $("groups").replaceChildren();
 
   $("summary").textContent = groups.length
-    ? `${plural(groups.length, "grupo", "grupos")} em ${plural(state.photos, "imagem", "imagens")}`
-    : `${plural(state.photos, "imagem", "imagens")} na pasta`;
+    ? t("summary", groups.length, state.photos) : t("summary_none", state.photos);
   $("summary").title = $("summary").textContent;
-  $("where-path").firstChild.textContent = state.root;
-  $("where-path").title = state.root;
+  $("where-name").textContent = state.root.match(/[^\\]+$/)?.[0] ?? state.root; // na raiz do disco, fica "C:\"
+  $("where-name").title = state.root;
   document.querySelector(`[name=level][value=${data.level}]`).checked = true;
 
   $("empty").hidden = groups.length > 0;
   $("dock").hidden = !groups.length;
-  $("empty").textContent = !state.photos ? "Não há imagens nesta pasta."
-    : data.level === "parecidas" ? "Nenhuma imagem repetida nesta pasta."
-    : "Nada repetido neste nível. Tente juntar também as parecidas.";
+  $("empty").textContent = t(!state.photos ? "empty_folder" : data.level === "parecidas" ? "empty_all" : "empty_level");
 
   const box = $("failures");
   box.hidden = !state.failures.length;
-  box.querySelector("summary").textContent =
-    `${plural(state.failures.length, "arquivo não pôde ser lido e ficou", "arquivos não puderam ser lidos e ficaram")} de fora`;
+  box.querySelector("summary").textContent = t("failures", state.failures.length);
   box.querySelector("ul").replaceChildren(...state.failures.map((f) => make("li", { textContent: f.path })));
   do drawMore(); while (drawn < Math.min(least, groups.length));
   refresh();
@@ -345,7 +376,7 @@ function toast(text, problems = []) {
   clearTimeout(toastTimer);
   $("toast-text").replaceChildren(text);
   if (problems.length) {
-    $("toast-text").append(make("ul", {}, ...problems.map((p) => make("li", { textContent: `${p.path}: ${p.why}` }))));
+    $("toast-text").append(make("ul", {}, ...problems.map((p) => make("li", { textContent: `${p.path}: ${say(p.why)}` }))));
   } else {
     toastTimer = setTimeout(hideToast, 9000);
   }
@@ -358,10 +389,9 @@ function hideToast() {
 }
 
 function tellRemoval(result) {
-  const one = result.count === 1;
-  const text = !result.count ? "Nenhuma imagem saiu da pasta."
-    : state.useBin ? `${plural(result.count, "imagem foi", "imagens foram")} para a Lixeira (${bytes(result.freed)}). Se precisar, dá para restaurar por lá.`
-    : `${plural(result.count, "imagem foi separada", "imagens foram separadas")} (${bytes(result.freed)}). ${one ? "Ela está" : "Elas estão"} em ${state.root}\\_DupFinder_removidas.`;
+  const text = !result.count ? t("removed_none")
+    : state.useBin ? t("removed_bin", result.count, bytes(result.freed))
+    : t("removed_folder", result.count, bytes(result.freed), state.separate);
   toast(text, result.problems);
 }
 
@@ -377,25 +407,25 @@ function complain(error) {
 // ---------------------------------------------------------------- confirmação
 
 function askRemoval() {
+  hideToast();
   const out = groups.flat().filter(isOut);
-  const size = total(out);
+  const size = bytes(total(out));
   const emptied = groups.filter((group) => group.every(isOut)).length;
-  const amount = plural(out.length, "imagem", "imagens");
-  $("confirm-title").textContent = state.useBin ? `Mover ${amount} para a Lixeira?` : `Separar ${amount} em outra pasta?`;
+  $("confirm-title").textContent = t(state.useBin ? "confirm_bin" : "confirm_folder", out.length);
   $("confirm-text").textContent = state.useBin
-    ? `Isso libera ${bytes(size)} quando você esvaziar a Lixeira. Até lá, dá para restaurar.`
-    : `Este disco não tem Lixeira, então nada será apagado: as imagens (${bytes(size)}) vão para a pasta _DupFinder_removidas, dentro da pasta escolhida.`;
+    ? t("confirm_bin_text", out.length, size) : t("confirm_folder_text", out.length, size, state.separate);
   const similar = out.filter((photo) => photo.kind === "parecida").length;
   const warnings = [];
-  if (similar) warnings.push(`${plural(similar, "delas é só parecida, não é cópia", "delas são só parecidas, não são cópias")}.`);
-  if (emptied) warnings.push(`Em ${plural(emptied, "grupo", "grupos")} você selecionou todas as imagens, então não vai sobrar nenhuma.`);
+  if (similar) warnings.push(t("confirm_similar", similar));
+  if (emptied) warnings.push(t("confirm_emptied", emptied));
   $("confirm-warning").hidden = !warnings.length;
   $("confirm-warning").textContent = warnings.join(" ");
-  $("confirm-yes").textContent = state.useBin ? `Mover ${amount}` : `Separar ${amount}`;
+  $("confirm-yes").textContent = t(state.useBin ? "confirm_bin_yes" : "confirm_folder_yes", out.length);
   $("confirm-yes").onclick = async () => {
     $("confirm").close();
     try {
       await api("/api/remove", { scan, ids: out.map((photo) => photo.id) });
+      removing = true; // poucas imagens saem antes da primeira consulta
       follow();
     } catch (error) {
       complain(error);
@@ -414,8 +444,8 @@ function busy(on) {
   $("again").disabled = on;
   if (!on) return $("dock").style.removeProperty("--done");
   $("dock").style.setProperty("--done", state.done / state.total);
-  roll($("out-count"), [state.done], (n) => `${number(n)} de ${number(state.total)}`);
-  $("out-count-label").textContent = state.useBin ? "indo para a Lixeira" : "sendo separadas";
+  roll($("out-count"), [state.done], (n) => t("progress", n, state.total));
+  $("out-count-label").textContent = t(state.useBin ? "going_bin" : "going_folder");
 }
 
 // ---------------------------------------------------------------- comparação
@@ -490,11 +520,11 @@ function showBig(index) {
 
   $("big-note").textContent = "";
   $("big-name").textContent = photo.name;
-  $("big-meta").textContent = `${meta(photo)}, ${new Date(photo.date).toLocaleDateString("pt-BR")}`;
+  $("big-meta").textContent = `${meta(photo)}, ${new Date(photo.date).toLocaleDateString(t("locale"), { dateStyle: t("date") })}`;
   $("big-reason").textContent = reason(photo);
   $("big-fate").textContent = fate(photo);
   $("big-fate").classList.toggle("out", isOut(photo));
-  $("big-toggle").replaceChildren(isOut(photo) ? "Manter esta" : "Selecionar para sair", make("kbd", { textContent: "D" }));
+  $("big-toggle").replaceChildren(t(isOut(photo) ? "keep_this" : "mark"), make("kbd", { textContent: "D" }));
   [...$("strip").children].forEach((button, i) => {
     button.setAttribute("aria-current", i === position);
     button.classList.toggle("out", isOut(viewing[i]));
@@ -571,9 +601,11 @@ async function startCrop() {
     $("cut-note").textContent = "";
     // Texto fixo: se mudasse de tamanho durante o arrasto, a imagem sairia do lugar.
     const step = Math.max(rules.x, rules.y);
-    $("cut-info").textContent = "Arraste sobre a imagem para escolher a parte que fica. "
-      + (step > 1 ? `Para não perder qualidade, este JPEG encaixa de ${step} em ${step} pontos. ` : "")
-      + `Se substituir, a original vai para ${state.useBin ? "a Lixeira" : "a pasta _DupFinder_removidas"}.`;
+    $("cut-info").textContent = [
+      t("crop_info"),
+      step > 1 && t("crop_step", step),
+      state.useBin ? t("crop_replace_bin") : t("crop_replace_folder", state.separate),
+    ].filter(Boolean).join(" ");
     $("stage").classList.remove("near");
     switchCrop(true);
     $("cut").focus({ focusVisible: false });
@@ -787,7 +819,7 @@ async function saveCrop(replace) {
   const button = $(replace ? "cut-replace" : "cut-copy");
   const label = button.textContent;
   cut.saving = true;
-  button.textContent = "Salvando…";
+  button.textContent = t("saving");
   $("cut-note").textContent = "";
   $("cut-left").disabled = $("cut-right").disabled = $("cut-cancel").disabled = true;
   placeCut();
@@ -806,9 +838,9 @@ async function saveCrop(replace) {
   stopCrop();
   try {
     await reload(result.id);
-    $("big-note").textContent = !replace ? `Corte salvo como ${result.name}.`
-      : result.left ? `Imagem cortada. A original ficou na pasta com o nome ${result.left}.`
-      : `Imagem cortada. A original está ${state.useBin ? "na Lixeira" : "na pasta _DupFinder_removidas"}.`;
+    $("big-note").textContent = !replace ? t("crop_saved", result.name)
+      : result.left ? t("crop_left", result.left)
+      : state.useBin ? t("crop_bin") : t("crop_folder", state.separate);
   } catch (error) {
     complain(error);
   }
@@ -845,7 +877,7 @@ $("big-open").onclick = async () => {
   try {
     await api("/api/open", { scan, id: viewing[position].id });
     outside = true;
-    $("big-note").textContent = "Abri no app padrão. Se você salvar mudanças lá, elas aparecem aqui quando você voltar.";
+    $("big-note").textContent = t("opened");
   } catch (error) {
     $("big-note").textContent = error.message;
   }
@@ -861,7 +893,7 @@ addEventListener("focus", async () => {
       choices.set(id, false);
     }
     await reload(viewing[position]?.id);
-    if ($("viewer").open) $("big-note").textContent = "Imagem atualizada com as mudanças feitas fora daqui.";
+    if ($("viewer").open) $("big-note").textContent = t("refreshed");
   } catch (error) {
     complain(error);
   }
@@ -882,8 +914,8 @@ function showProgress(title) {
   $("bar").style.setProperty("--done", state.total ? state.done / state.total : 0);
   if (state.total) $("bar").ariaValueNow = Math.round((100 * state.done) / state.total);
   else $("bar").removeAttribute("aria-valuenow");
-  $("reading-text").textContent = state.total ? `${number(state.done)} de ${number(state.total)}`
-    : state.phase === "lendo" ? "Procurando arquivos" : "Comparando";
+  $("reading-text").textContent = state.total ? t("progress", state.done, state.total)
+    : t(state.phase === "lendo" ? "looking" : "comparing");
   if (!showing("reading")) smooth(() => show("reading"));
 }
 
@@ -892,18 +924,15 @@ let removing = false;
 async function follow() {
   try {
     state = await api("/api/state");
+    speak(state.language);
     showSent();
-    const title = {
-      lendo: "Lendo as imagens",
-      conferindo: "Conferindo de perto as repetidas",
-      apagando: "Tirando as imagens da pasta",
-    }[state.phase];
+    const title = { lendo: "reading", conferindo: "checking", apagando: "removing" }[state.phase];
     if (state.phase === "apagando" && showing("results")) {
       removing = true;
       busy(true);
       setTimeout(follow, 150);
     } else if (title) {
-      showProgress(title);
+      showProgress(t(title));
       setTimeout(follow, 200);
     } else if (state.phase === "pronto") {
       const data = await api("/api/groups");
@@ -917,11 +946,12 @@ async function follow() {
       if (state.removal && removing) tellRemoval(state.removal);
       removing = false;
     } else {
-      $("start-error").textContent = state.error;
+      $("start-error").textContent = state.error ? say(state.error) : "";
       if (state.root) $("root").value = state.root;
       await smooth(() => show("start"));
     }
   } catch (error) {
+    speak(language);
     busy(false);
     if (!showing("results")) show("start");
     complain(error);

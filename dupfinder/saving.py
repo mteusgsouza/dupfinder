@@ -13,6 +13,8 @@ import tempfile
 from ctypes import wintypes
 from pathlib import Path
 
+from .language import Refused
+
 
 def free_name(path: Path, label: str) -> Path:
     """foto.png -> "foto - corte.png", ou "foto - corte 2.png" se já existir."""
@@ -23,12 +25,12 @@ def free_name(path: Path, label: str) -> Path:
     return target
 
 
-def save_beside(path: str, data: bytes) -> str:
+def save_beside(path: str, data: bytes, label: str) -> str:
     """Salva uma cópia ao lado, com a mesma data do original."""
     source = Path(path)
     fresh = _write(source, data)
     try:
-        target = free_name(source, "corte")
+        target = free_name(source, label)
         _copy_times(source, fresh)
         os.rename(fresh, target)
     except BaseException:
@@ -75,7 +77,7 @@ def _swap(source: Path, fresh: Path, old: Path) -> None:
             return
         if not source.exists() and old.exists():  # parou no meio: volta ao que era
             os.rename(old, source)
-            raise OSError("o Windows interrompeu a troca do arquivo")
+            raise Refused("swap_stopped")
         # Pendrives e pastas de rede podem não ter essa operação.
     os.rename(source, old)
     try:

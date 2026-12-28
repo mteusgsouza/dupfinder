@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,54 +10,61 @@
 <body>
 
 <main id="start" class="start" hidden>
+  <label class="language" data-t-title="language">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></svg>
+    <select id="language" data-t-label="language">
+      <option value="en" lang="en">English</option>
+      <option value="pt" lang="pt-BR">Português</option>
+    </select>
+  </label>
   <svg class="mark" viewBox="0 0 72 72" aria-hidden="true">
     <rect class="back" x="4" y="4" width="42" height="42" rx="9"/>
     <rect class="front" x="24" y="24" width="44" height="44" rx="9"/>
     <path class="stroke" pathLength="1" d="M34 35C40 41 47 48 58 57"/>
     <path class="stroke" pathLength="1" d="M58 34C51 41 43 49 34 58"/>
   </svg>
-  <h1>Ache as imagens repetidas de uma pasta</h1>
-  <p>O DupFinder junta as parecidas e sugere qual manter. Nada sai da pasta sem você confirmar.</p>
+  <h1 data-t="start_title"></h1>
+  <p data-t="start_intro"></p>
   <form id="scan-form">
-    <label for="root">Pasta com as imagens</label>
+    <label for="root" data-t="folder"></label>
     <div class="field">
-      <input id="root" type="text" autocomplete="off" spellcheck="false" placeholder="C:\Users\voce\Pictures">
-      <button type="button" id="pick" class="button">Escolher…</button>
+      <input id="root" type="text" autocomplete="off" spellcheck="false" data-t-example="folder_example">
+      <button type="button" id="pick" class="button" data-t="browse"></button>
     </div>
-    <label class="check"><input id="recursive" type="checkbox" checked> Incluir subpastas</label>
-    <button type="submit" class="button strong large">Procurar repetidas</button>
+    <label class="check"><input id="recursive" type="checkbox" checked> <span data-t="subfolders"></span></label>
+    <button type="submit" class="button strong large" data-t="scan"></button>
   </form>
   <p id="start-error" class="error" role="alert"></p>
   <p id="start-sent" class="past numbers" hidden></p>
 </main>
 
 <main id="reading" class="start" hidden>
-  <h1 id="reading-title">Lendo as imagens</h1>
+  <h1 id="reading-title"></h1>
   <div id="bar" class="bar" role="progressbar" aria-labelledby="reading-title"><div></div></div>
   <p id="reading-text" class="numbers"></p>
-  <button type="button" id="cancel" class="button">Cancelar</button>
+  <button type="button" id="cancel" class="button" data-t="cancel"></button>
 </main>
 
 <div id="results" hidden>
   <header class="top">
     <div class="where">
       <strong id="summary" class="numbers"></strong>
-      <span id="where-path" class="path"><bdi></bdi></span>
+      <span id="where-name"></span>
     </div>
     <fieldset class="levels" id="levels">
-      <legend class="hush">Quanto as imagens podem ser diferentes</legend>
-      <label><input type="radio" name="level" value="copias"><span>Só cópias</span></label>
-      <label><input type="radio" name="level" value="muito"><span>Muito parecidas</span></label>
-      <label><input type="radio" name="level" value="parecidas"><span>Parecidas</span></label>
+      <legend class="hush" data-t="levels"></legend>
+      <label><input type="radio" name="level" value="copias"><span data-t="level_copies"></span></label>
+      <label><input type="radio" name="level" value="muito"><span data-t="level_very"></span></label>
+      <label><input type="radio" name="level" value="parecidas"><span data-t="level_similar"></span></label>
     </fieldset>
-    <div class="sent" id="sent">
+    <div class="sent" id="sent" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9.5 7V4.5h5V7M6 7l1 12.5h10L18 7M10 11v5M14 11v5"/></svg>
       <div>
         <strong id="sent-value" class="numbers"></strong>
         <span id="sent-label"></span>
       </div>
     </div>
-    <button type="button" id="again" class="button">Outra pasta</button>
+    <button type="button" id="again" class="button" data-t="another_folder"></button>
   </header>
 
   <details id="failures" class="failures" hidden><summary></summary><ul></ul></details>
@@ -86,7 +93,7 @@
 
 <div id="toast" class="toast" role="status" hidden>
   <div id="toast-text"></div>
-  <button type="button" id="toast-close" class="button small">Fechar</button>
+  <button type="button" id="toast-close" class="button small" data-t="close"></button>
 </div>
 
 <dialog id="confirm" class="confirm" aria-labelledby="confirm-title">
@@ -94,17 +101,17 @@
   <p id="confirm-text"></p>
   <p id="confirm-warning" class="warning" hidden></p>
   <div class="buttons">
-    <button type="button" id="confirm-no" class="button">Voltar</button>
+    <button type="button" id="confirm-no" class="button" data-t="back"></button>
     <button type="button" id="confirm-yes" class="button danger"></button>
   </div>
 </dialog>
 
-<dialog id="viewer" class="viewer" aria-label="Comparar imagens">
+<dialog id="viewer" class="viewer" data-t-label="compare_images">
   <div class="stage" id="stage" tabindex="-1">
     <img id="big" alt="" decoding="sync">
     <div class="cropper" id="cropper" hidden>
       <div class="shade"></div>
-      <div class="cut" id="cut" tabindex="0" role="group" aria-label="Parte que fica. Setas movem, Shift e setas mudam o tamanho.">
+      <div class="cut" id="cut" tabindex="0" role="group" data-t-label="crop_area">
         <i data-side="t"></i><i data-side="r"></i><i data-side="b"></i><i data-side="l"></i>
         <i data-side="tl"></i><i data-side="tr"></i><i data-side="br"></i><i data-side="bl"></i>
       </div>
@@ -119,32 +126,32 @@
       <span id="big-note" class="note" role="status"></span>
     </div>
     <div class="buttons" id="big-buttons">
-      <button type="button" id="big-crop" class="button">Cortar</button>
-      <button type="button" id="big-open" class="button" title="Abre no programa de imagens padrão do Windows">Abrir no app padrão</button>
-      <button type="button" id="big-reveal" class="button">Mostrar na pasta</button>
+      <button type="button" id="big-crop" class="button" data-t="crop"></button>
+      <button type="button" id="big-open" class="button" data-t="open_default" data-t-title="open_default_hint"></button>
+      <button type="button" id="big-reveal" class="button" data-t="reveal"></button>
       <button type="button" id="big-toggle" class="button"></button>
-      <button type="button" id="big-close" class="button">Fechar</button>
+      <button type="button" id="big-close" class="button" data-t="close"></button>
     </div>
     <div class="strip" id="strip"></div>
-    <p class="hint"><kbd>D</kbd> marca ou desmarca para sair. Setas trocam de imagem no mesmo lugar. Clique na foto para ampliar.</p>
+    <p class="hint"><kbd>D</kbd> <span data-t="viewer_hint"></span></p>
   </div>
   <div class="panel" id="crop-panel" hidden>
     <div class="about">
-      <div class="title"><strong>Cortar</strong><strong id="cut-size" class="numbers"></strong></div>
+      <div class="title"><strong data-t="crop"></strong><strong id="cut-size" class="numbers"></strong></div>
       <span id="cut-info"></span>
       <span id="cut-note" class="note" role="status"></span>
     </div>
     <div class="buttons">
-      <button type="button" id="cut-left" class="button">Tela esquerda</button>
-      <button type="button" id="cut-right" class="button">Tela direita</button>
-      <button type="button" id="cut-cancel" class="button">Cancelar</button>
-      <button type="button" id="cut-replace" class="button">Substituir a original</button>
-      <button type="button" id="cut-copy" class="button strong">Salvar como cópia</button>
+      <button type="button" id="cut-left" class="button" data-t="left_screen"></button>
+      <button type="button" id="cut-right" class="button" data-t="right_screen"></button>
+      <button type="button" id="cut-cancel" class="button" data-t="cancel"></button>
+      <button type="button" id="cut-replace" class="button" data-t="replace_original"></button>
+      <button type="button" id="cut-copy" class="button strong" data-t="save_copy"></button>
     </div>
-    <div class="ratios" id="ratios" role="group" aria-label="Proporção do corte">
-      <span title="A tecla P passa para a próxima proporção">Proporção <kbd>P</kbd></span>
-      <button type="button" data-ratio="">Livre</button>
-      <button type="button" data-ratio="original">Original</button>
+    <div class="ratios" id="ratios" role="group" data-t-label="ratio_group">
+      <span data-t-title="ratio_hint"><span data-t="ratio"></span> <kbd>P</kbd></span>
+      <button type="button" data-ratio="" data-t="ratio_free"></button>
+      <button type="button" data-ratio="original" data-t="ratio_original"></button>
       <button type="button" data-ratio="16/9">16:9</button>
       <button type="button" data-ratio="9/16">9:16</button>
       <button type="button" data-ratio="4/3">4:3</button>
@@ -154,6 +161,7 @@
   </div>
 </dialog>
 
+<script src="/texts.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

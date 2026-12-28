@@ -27,6 +27,7 @@ import numpy as np
 from PIL import Image, ImageOps
 
 from . import scene
+from .language import message
 from .scene import SceneLimits
 
 try:
@@ -45,7 +46,7 @@ EXTENSIONS = {
 } | HEIF
 
 # Pasta para onde vão os arquivos de discos sem Lixeira. Nunca é escaneada.
-QUARANTINE_NAME = "_DupFinder_removidas"
+QUARANTINE = {"pt": "_DupFinder_removidas", "en": "_DupFinder_removed"}
 
 # Nestes formatos o arquivo maior não é o melhor: um print com ruído de vídeo pesa mais que um nítido.
 LOSSLESS = {"PNG", "BMP", "TIFF"}
@@ -118,7 +119,7 @@ def find_images(root: str, recursive: bool = True) -> Iterator[str]:
                 if entry.is_symlink() or entry.is_junction():
                     continue
                 if entry.is_dir():
-                    skip = entry.name == QUARANTINE_NAME or entry.name.upper() == "$RECYCLE.BIN"
+                    skip = entry.name in QUARANTINE.values() or entry.name.upper() == "$RECYCLE.BIN"
                     if recursive and not skip:
                         pending.append(entry.path)
                 elif os.path.splitext(entry.name)[1].lower() in EXTENSIONS:
@@ -377,14 +378,14 @@ def _same_blocks(keeper: Photo, reference: Image.Image, other: Photo) -> bool:
 class Match:
     photo: Photo
     kind: str  # "identica", "mesma" ou "parecida"
-    reason: str
+    reason: dict  # mensagem de language.py
     source: Photo  # a imagem com que foi comparada
 
 
 @dataclass(slots=True)
 class Group:
     keeper: Photo
-    keeper_reason: str
+    keeper_reason: dict
     matches: list[Match]
 
 
@@ -528,28 +529,28 @@ def _detail(gray: np.ndarray, grays: np.ndarray) -> np.ndarray:
     return (cross + _NOISE) / (energy + _NOISE)
 
 
-def _why_delete(keeper: Photo, other: Photo) -> str:
+def _why_delete(keeper: Photo, other: Photo) -> dict:
     if other.sha == keeper.sha:
-        return "Arquivo idêntico"
+        return message("identical")
     if other.pixels < keeper.pixels:
-        return "Resolução menor"
+        return message("smaller")
     if _sharper(keeper, other):
-        return "Mesma resolução, menos nítida"
+        return message("blurrier")
     if other.size < keeper.size:
         lossless = {keeper.format, other.format} <= LOSSLESS
-        return "Mesma resolução, arquivo " + ("menor" if lossless else "mais comprimido")
-    return "Mesma qualidade"
+        return message("lighter" if lossless else "compressed")
+    return message("same_quality")
 
 
-def _why_similar(keeper: Photo, other: Photo) -> str:
+def _why_similar(keeper: Photo, other: Photo) -> dict:
     if len(keeper.screens) > len(other.screens):
-        return "Um dos dois monitores mostra a mesma cena"
+        return message("one_screen")
     if _bigger(keeper, other):
-        return "Resolução menor"
+        return message("smaller")
     seconds = (other.mtime_ns - keeper.mtime_ns) / 1e9
     if abs(seconds) < 60:
-        return f"Salva {max(1, round(abs(seconds)))} s {'depois' if seconds >= 0 else 'antes'}"
-    return "Mesma qualidade"
+        return message("saved_after" if seconds >= 0 else "saved_before", seconds=max(1, round(abs(seconds))))
+    return message("same_quality")
 
 
 def _bigger(keeper: Photo, other: Photo) -> bool:
@@ -561,21 +562,21 @@ def _sharper(keeper: Photo, other: Photo) -> bool:
     return other.sharp > 0 and keeper.sharp > other.sharp * 1.03
 
 
-def _why_keep(keeper: Photo, matches: list[Match]) -> str:
+def _why_keep(keeper: Photo, matches: list[Match]) -> dict:
     others = [m.photo for m in matches]
     similar = [m.photo for m in matches if m.kind == "parecida"]
     if similar and not all(_bigger(keeper, o) for o in similar):
-        return "A mais próxima de todas do grupo" if len(similar) > 1 else "Mesma qualidade da outra"
+        return message("closest" if len(similar) > 1 else "same_as_other")
     if all(keeper.pixels > o.pixels for o in others):
-        return "Maior resolução"
+        return message("largest")
     rivals = [o for o in others if o.pixels == keeper.pixels]
     if all(_sharper(keeper, o) for o in rivals):
-        return "Mais nítida"
+        return message("sharpest")
     if all(keeper.size > o.size for o in rivals):
         lossless = {keeper.format, *(o.format for o in rivals)} <= LOSSLESS
-        return "Maior arquivo na mesma resolução" if lossless else "Menos comprimida"
+        return message("heaviest" if lossless else "least_compressed")
     if not looks_like_copy(keeper.path) and any(looks_like_copy(o.path) for o in rivals):
-        return "Nome de arquivo original"
+        return message("original_name")
     if all(keeper.mtime_ns < o.mtime_ns for o in rivals):
-        return "Arquivo mais antigo"
-    return "Mesma qualidade das outras"
+        return message("oldest")
+    return message("same_as_others")

@@ -14,17 +14,24 @@ from pathlib import Path
 import webview
 from webview.platforms import winforms
 
+from .language import system_language
 from .server import create_server, history_path
 
 WEBVIEW2 = "https://developer.microsoft.com/microsoft-edge/webview2/"
 SIZE = (1280, 860)
 SMALLEST = (720, 560)
+NO_WEBVIEW2 = {
+    "pt": "Falta o WebView2, um componente gratuito da Microsoft que mostra a janela do DupFinder.\n\n"
+    "Abrir a página para instalar?",
+    "en": "WebView2 is missing. It is a free Microsoft component that DupFinder needs to show its window.\n\n"
+    "Open the download page?",
+}
 TABLE = {"dark": "#151719", "light": "#eceeef"}  # --table do style.css: evita um clarão ao abrir
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(prog="DupFinder", description="Acha imagens repetidas.")
-    parser.add_argument("--history", type=Path, help="arquivo do contador")
+    parser = argparse.ArgumentParser(prog="DupFinder", description="Finds duplicate images.")
+    parser.add_argument("--history", type=Path, help="running total file")
     options = parser.parse_args()
 
     if winforms.renderer != "edgechromium":
@@ -33,7 +40,7 @@ def main() -> None:
         # Sem isto, os programas abertos por aqui procurariam bibliotecas dentro do .exe.
         ctypes.windll.kernel32.SetDllDirectoryW(None)
 
-    def pick(start: str) -> str:
+    def pick(start: str, language: str) -> str:
         folder = start if os.path.isdir(start) else ""
         chosen = window.create_file_dialog(webview.FileDialog.FOLDER, directory=folder)
         return chosen[0] if chosen else ""
@@ -66,10 +73,7 @@ def _theme() -> str:
 
 def _ask_for_webview2() -> None:
     """O Windows 11 já vem com ele. Em alguns Windows 10, falta instalar."""
-    text = (
-        "Falta o WebView2, um componente gratuito da Microsoft que mostra a janela do DupFinder.\n\n"
-        "Abrir a página para instalar?"
-    )
+    text = NO_WEBVIEW2[system_language()]
     yes_no, information, yes = 0x4, 0x40, 6
     if ctypes.windll.user32.MessageBoxW(None, text, "DupFinder", yes_no | information) == yes:
         webbrowser.open(WEBVIEW2)

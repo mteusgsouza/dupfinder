@@ -21,17 +21,19 @@ from typing import Callable
 from PIL import Image, ImageOps
 
 from . import crop, saving, trash
-from .engine import LEVELS, Group, Library, Match, Photo
+from .engine import LEVELS, QUARANTINE, Group, Library, Match, Photo
+from .language import LANGUAGES, Problem, Refused, Settings, explain, message
 
 WEB = Path(__file__).parent / "web"
 BROWSER_FORMATS = {
     "JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp",
     "GIF": "image/gif", "AVIF": "image/avif",
 }  # fmt: skip
+CROP_LABEL = {"pt": "corte", "en": "crop"}  # "foto - corte.png"
 
 
-class UserError(Exception):
-    """Erro com mensagem pronta para aparecer na tela."""
+class UserError(Problem):
+    """O pedido não pode ser atendido agora, e a tela explica por quê."""
 
 
 def history_path() -> Path:
@@ -125,6 +127,7 @@ class App:
     def __init__(self, history: Path | None = None) -> None:
         self.lock = threading.RLock()
         self.history = History(history)
+        self.settings = Settings(history and history.with_name("config.json"))
         # O Windows não remove um arquivo aberto: ler para exibir e remover nunca coincidem.
         self.disk = threading.Lock()
         self.thumbs = Thumbs(self.read)
@@ -140,11 +143,16 @@ class App:
         self.groups: list[Group] = []
         self.failures: list[tuple[str, str]] = []
         self.use_bin = True
-        self.error = ""
+        self.error: dict | None = None
         self.removal: dict | None = None
         self.outside: set[int] = set()  # abertas em outro programa: podem voltar mudadas
 
     # -------------------------------------------------------- consultas
+
+    @property
+    def separate(self) -> str:
+        """Pasta que faz o papel da Lixeira nos discos que não têm uma."""
+        return QUARANTINE[self.settings.language]
 
     def state(self) -> dict:
         with self.lock:
@@ -157,6 +165,8 @@ class App:
                 "scan": self.scan_id,
                 "photos": len(self.photos),
                 "useBin": self.use_bin,
+                "separate": self.separate,
+                "language": self.settings.language,
                 "error": self.error,
                 "removal": self.removal,
                 "sent": {"count": self.history.count, "bytes": self.history.bytes},
@@ -182,7 +192,7 @@ class App:
                 ],
             }
 
-    def _photo_json(self, photo: Photo, kind: str, reason: str) -> dict:
+    def _photo_json(self, photo: Photo, kind: str, reason: dict) -> dict:
         folder, name = os.path.split(os.path.relpath(photo.path, self.root))
         return {
             "id": self.ids[photo.path],
@@ -211,14 +221,14 @@ class App:
     def start_scan(self, root: str, recursive: bool) -> None:
         root = root.strip().strip('"')
         if not root:
-            raise UserError("Escolha uma pasta primeiro.")
+            raise UserError("no_folder")
         root = os.path.abspath(root)
         if not os.path.isdir(root):
-            raise UserError(f"Não encontrei a pasta {root}")
+            raise UserError("folder_missing", path=root)
         with self.lock:
             self._require_free()
             self.phase, self.done, self.total = "lendo", 0, 0
-            self.root, self.error, self.removal = root, "", None
+            self.root, self.error, self.removal = root, None, None
             self.photos, self.ids, self.groups, self.failures = {}, {}, [], []
             self.outside.clear()
             self.cancel.clear()
@@ -236,7 +246,7 @@ class App:
             use_bin = trash.has_recycle_bin(root)
         except Exception as error:
             with self.lock:
-                self.phase, self.error = "inicio", f"A leitura parou: {error}"
+                self.phase, self.error = "inicio", message("scan_stopped", why=explain(error))
             return
         with self.lock:
             if self.cancel.is_set():
@@ -249,9 +259,16 @@ class App:
             self.phase = "pronto"
         self.thumbs.prepare(groups)
 
+    def set_language(self, language: str) -> None:
+        if language not in LANGUAGES:
+            raise UserError("bad_request")
+        with self.lock:
+            self._require_free()
+            self.settings.set_language(language)
+
     def set_level(self, level: str) -> None:
         if level not in LEVELS:
-            raise UserError("Nível desconhecido.")
+            raise UserError("bad_request")
         with self.lock:
             self._require_free()
             self.level = level
@@ -262,13 +279,13 @@ class App:
         with self.lock:
             self._require_free()
             if scan != self.scan_id:
-                raise UserError("A lista mudou. Confira as marcações de novo.")
+                raise UserError("list_changed")
             chosen = set(ids)
             shown = {
                 self.ids[p.path] for g in self.groups for p in [g.keeper, *(m.photo for m in g.matches)]
             }
             if not chosen or not chosen <= shown:
-                raise UserError("A lista mudou. Confira as marcações de novo.")
+                raise UserError("list_changed")
             self.phase, self.done, self.total = "apagando", 0, len(chosen)
             self.removal = None
         threading.Thread(target=self._remove, args=(chosen,), daemon=True).start()
@@ -288,19 +305,18 @@ class App:
                 try:
                     # Se a que ficaria sumiu depois da leitura, apagar esta perderia a imagem.
                     if staying and not any(_unchanged(p) for p in twins or staying):
-                        raise OSError("a imagem que ficaria mudou ou não está mais na pasta")
+                        raise Refused("keeper_gone")
                     if not _unchanged(photo):
-                        raise OSError("o arquivo mudou depois da leitura")
+                        raise Refused("changed_after_scan")
                     with self.disk:
-                        trash.discard(photo.path, self.root, self.use_bin)
+                        trash.discard(photo.path, self.root, self.use_bin, self.separate)
                         if self.use_bin:
                             self._remember(photo.size)
                     removed.append(self.ids[photo.path])
                     freed += photo.size
                 except Exception as error:
-                    why = getattr(error, "strerror", None) or str(error) or "motivo desconhecido"
                     name = os.path.relpath(photo.path, self.root)
-                    problems.append({"path": name, "why": why})
+                    problems.append({"path": name, "why": explain(error)})
                 self.done += 1
         with self.lock:
             for number in removed:
@@ -316,9 +332,9 @@ class App:
     def _current(self, scan: int, photo_id: int) -> Photo:
         photo = self.photo(scan, photo_id)
         if photo is None:
-            raise UserError("A lista mudou. Feche e abra a imagem de novo.")
+            raise UserError("list_changed_open")
         if not _unchanged(photo):
-            raise UserError("Esse arquivo mudou ou não está mais na pasta. Leia a pasta de novo.")
+            raise UserError("file_changed")
         return photo
 
     def crop_rules(self, scan: int, photo_id: int) -> dict:
@@ -326,7 +342,7 @@ class App:
         try:
             grid = crop.grid(self.read(photo))
         except crop.CannotCrop as error:
-            raise UserError(str(error)) from None
+            raise UserError(**error.message) from None
         return {"x": grid.x, "y": grid.y, "xEnd": grid.x_end, "yEnd": grid.y_end, "smallest": crop.SMALLEST}
 
     def crop(self, scan: int, photo_id: int, box: crop.Box, replace: bool) -> dict:
@@ -338,20 +354,20 @@ class App:
                 data = crop.crop(self.read(photo), box)
                 with self.disk:
                     if not replace:
-                        path = saving.save_beside(photo.path, data)
+                        path = saving.save_beside(photo.path, data, CROP_LABEL[self.settings.language])
                     else:
                         path, old = photo.path, saving.replace(photo.path, data)
                         try:
-                            trash.discard(old, self.root, self.use_bin)
+                            trash.discard(old, self.root, self.use_bin, self.separate)
                         except Exception:
                             left = os.path.basename(old)  # nada se perdeu: só não saiu da pasta
             except crop.CannotCrop as error:
-                raise UserError(str(error)) from None
+                raise UserError(**error.message) from None
             except OSError as error:
-                raise UserError(f"Não consegui salvar o corte: {error.strerror or error}") from None
+                raise UserError("crop_not_saved", why=explain(error)) from None
             fresh = self.library.reread(path)
             if replace:
-                self._swap(photo_id, fresh, "Cortada agora")
+                self._swap(photo_id, fresh, message("cropped_now"))
             else:
                 photo_id = self._add_beside(photo, fresh)
             return {"id": photo_id, "name": os.path.basename(path), "left": left}
@@ -364,7 +380,7 @@ class App:
             except OSError:  # a maioria dos PCs não tem um editor registrado para isso
                 os.startfile(photo.path)
         except OSError:
-            raise UserError("O Windows não tem um programa padrão para abrir esta imagem.") from None
+            raise UserError("no_default_app") from None
         self.outside.add(photo_id)
 
     def refresh(self, scan: int) -> list[int]:
@@ -382,11 +398,11 @@ class App:
                         fresh = self.library.reread(photo.path)
                     except Exception:
                         continue  # o outro programa ainda está gravando
-                    self._swap(photo_id, fresh, "Editada agora")
+                    self._swap(photo_id, fresh, message("edited_now"))
                     changed.append(photo_id)
             return changed
 
-    def _swap(self, photo_id: int, fresh: Photo, reason: str) -> None:
+    def _swap(self, photo_id: int, fresh: Photo, reason: dict) -> None:
         """Troca a imagem no lugar dela. Depois de editada, ninguém mais é cópia comprovada dela."""
         old = self.photos[photo_id]
         self.photos[photo_id] = fresh
@@ -397,7 +413,7 @@ class App:
                 if match.photo is old:
                     match.photo, match.reason = fresh, reason
                 elif match.source is old and match.kind != "parecida":
-                    match.reason = "Era a mesma imagem antes da edição"
+                    match.reason = message("was_same")
                 elif match.source is not old:
                     continue
                 match.kind, match.source = "parecida", group.keeper
@@ -409,7 +425,7 @@ class App:
         for group in self.groups:
             shown = [group.keeper.path, *(m.photo.path for m in group.matches)]
             if photo.path in shown:
-                reason = f"Corte de {os.path.basename(photo.path)}"
+                reason = message("crop_of", name=os.path.basename(photo.path))
                 group.matches.insert(shown.index(photo.path), Match(fresh, "parecida", reason, group.keeper))
                 break
         return photo_id
@@ -427,7 +443,7 @@ class App:
 
     def _require_free(self) -> None:
         if self.phase in ("lendo", "conferindo", "apagando"):
-            raise UserError("Espere a tarefa atual terminar.")
+            raise UserError("busy")
 
 
 def _unchanged(photo: Photo) -> bool:
@@ -438,15 +454,15 @@ def _unchanged(photo: Photo) -> bool:
     return (stat.st_size, stat.st_mtime_ns) == (photo.size, photo.mtime_ns)
 
 
-def _pick_folder(start: str) -> str:
+def _pick_folder(start: str, language: str) -> str:
     result = subprocess.run(
-        [sys.executable, "-X", "utf8", str(Path(__file__).with_name("pick_folder.py")), start],
+        [sys.executable, "-X", "utf8", str(Path(__file__).with_name("pick_folder.py")), start, language],
         capture_output=True,
         encoding="utf-8",
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )
     if result.returncode:
-        raise UserError("A janela de pastas não abriu. Cole o caminho da pasta no campo.")
+        raise UserError("picker_failed")
     return os.path.normpath(result.stdout) if result.stdout else ""
 
 
@@ -466,7 +482,7 @@ def _as_jpeg(data: bytes, limit: int, quality: int) -> bytes:
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     app: App
-    pick: Callable[[str], str]
+    pick: Callable[[str, str], str]
 
     def log_message(self, *args) -> None:
         pass
@@ -492,7 +508,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         if not self._allowed():
-            return self._json({"error": "Acesso negado"}, 403)
+            return self._json({"error": message("denied")}, 403)
         path = self.path.split("?", 1)[0]
         if path == "/api/state":
             return self._json(self.app.state())
@@ -501,16 +517,16 @@ class Handler(BaseHTTPRequestHandler):
         if found := re.fullmatch(r"/(mini|foto)/(\d+)/(\d+)", path):
             return self._image(found[1], int(found[2]), int(found[3]))
         name = "index.html" if path == "/" else path.lstrip("/")
-        if name in ("index.html", "style.css", "app.js"):
+        if name in ("index.html", "style.css", "texts.js", "app.js"):
             kind = mimetypes.guess_type(name)[0] or "text/plain"
             kind = "text/javascript" if name.endswith(".js") else kind
             return self._send(200, (WEB / name).read_bytes(), f"{kind}; charset=utf-8")
-        self._json({"error": "Não encontrado"}, 404)
+        self._json({"error": message("not_found")}, 404)
 
     def _image(self, size: str, scan: int, photo_id: int) -> None:
         photo = self.app.photo(scan, photo_id)
         if photo is None:
-            return self._json({"error": "Não encontrado"}, 404)
+            return self._json({"error": message("not_found")}, 404)
         try:
             if size == "mini":
                 body, kind = self.app.thumbs.get(photo), "image/jpeg"
@@ -519,7 +535,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 body, kind = _as_jpeg(self.app.read(photo), 2400, 92), "image/jpeg"
         except Exception:
-            return self._json({"error": "Não consegui abrir a imagem"}, 410)
+            return self._json({"error": message("unreadable")}, 410)
         self._send(200, body, kind, "private, max-age=86400")
 
     def do_POST(self) -> None:
@@ -527,16 +543,18 @@ class Handler(BaseHTTPRequestHandler):
         raw = self.rfile.read(length) if 0 < length < 5_000_000 else b"{}"
         # Outros sites não conseguem mandar este cabeçalho sem permissão do servidor.
         if not self._allowed() or self.headers.get("X-DupFinder") != "1":
-            return self._json({"error": "Acesso negado"}, 403)
+            return self._json({"error": message("denied")}, 403)
         try:
             data = json.loads(raw)
             match self.path:
                 case "/api/pick":
-                    return self._json({"path": self.pick(str(data.get("start", "")))})
+                    return self._json({"path": self.pick(str(data.get("start", "")), self.app.settings.language)})
                 case "/api/scan":
                     self.app.start_scan(str(data["root"]), bool(data.get("recursive", True)))
                 case "/api/cancel":
                     self.app.cancel.set()
+                case "/api/language":
+                    self.app.set_language(str(data["language"]))
                 case "/api/level":
                     self.app.set_level(str(data["level"]))
                 case "/api/remove":
@@ -544,7 +562,7 @@ class Handler(BaseHTTPRequestHandler):
                 case "/api/reveal":
                     photo = self.app.photo(int(data["scan"]), int(data["id"]))
                     if photo is None or not os.path.exists(photo.path):
-                        raise UserError("Esse arquivo não está mais na pasta.")
+                        raise UserError("file_gone")
                     subprocess.Popen(f'explorer /select,"{photo.path}"')
                 case "/api/crop-rules":
                     return self._json(self.app.crop_rules(int(data["scan"]), int(data["id"])))
@@ -559,12 +577,12 @@ class Handler(BaseHTTPRequestHandler):
                 case "/api/refresh":
                     return self._json({"changed": self.app.refresh(int(data["scan"]))})
                 case _:
-                    return self._json({"error": "Não encontrado"}, 404)
+                    return self._json({"error": message("not_found")}, 404)
             self._json(self.app.state())
         except UserError as error:
-            self._json({"error": str(error)}, 409)
+            self._json({"error": error.message}, 409)
         except (KeyError, TypeError, ValueError, AttributeError):
-            self._json({"error": "Pedido inválido"}, 400)
+            self._json({"error": message("bad_request")}, 400)
 
 
 class Server(ThreadingHTTPServer):
@@ -579,7 +597,7 @@ class Server(ThreadingHTTPServer):
 
 
 def create_server(
-    port: int, history: Path | None = None, pick: Callable[[str], str] = _pick_folder
+    port: int, history: Path | None = None, pick: Callable[[str, str], str] = _pick_folder
 ) -> Server:
     app = App(history)
     handler = type("BoundHandler", (Handler,), {"app": app, "pick": staticmethod(pick)})

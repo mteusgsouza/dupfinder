@@ -21,14 +21,16 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+from .language import Problem
+
 SMALLEST = 16  # menor lado aceito
 PNG_START = b"\x89PNG\r\n\x1a\n"
 
 Box = tuple[int, int, int, int]  # esquerda, cima, direita, baixo
 
 
-class CannotCrop(Exception):
-    """Motivo pronto para aparecer na tela."""
+class CannotCrop(Problem):
+    """O corte perderia alguma coisa, ou não dá para fazer."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,7 +67,7 @@ def crop(data: bytes, box: Box) -> bytes:
         try:
             image.load()
         except Exception:
-            raise CannotCrop("Esta imagem está danificada.") from None
+            raise CannotCrop("crop_damaged") from None
         stored = _stored_box(box, image.size, _turn(image))
         if image.format == "PNG":
             _check_png(data)
@@ -84,16 +86,14 @@ def _open(data: bytes) -> Image.Image:
     try:
         image = Image.open(io.BytesIO(data))
     except Exception:
-        raise CannotCrop("Não consegui abrir a imagem.") from None
+        raise CannotCrop("unreadable") from None
     if image.format == "MPO":
         image.close()
-        raise CannotCrop(
-            "Esta foto guarda uma segunda imagem dentro do arquivo (HDR ou profundidade), e o corte a perderia."
-        )
+        raise CannotCrop("crop_second_image")
     if image.format not in ("PNG", "JPEG"):
         name = image.format
         image.close()
-        raise CannotCrop(f"O corte sem perda funciona em PNG e JPEG. Esta imagem é {name}.")
+        raise CannotCrop("crop_format", format=name)
     return image
 
 
@@ -111,11 +111,11 @@ def _stored_box(box: Box, size: tuple[int, int], turn: int) -> Box:
     left, top, right, bottom = box
     shown = (height, width) if turn >= 5 else size
     if not (0 <= left < right <= shown[0] and 0 <= top < bottom <= shown[1]):
-        raise CannotCrop("O corte passou da borda da imagem.")
+        raise CannotCrop("crop_outside")
     if min(right - left, bottom - top) < min(SMALLEST, *shown):
-        raise CannotCrop("O corte ficou pequeno demais.")
+        raise CannotCrop("crop_small")
     if (right - left, bottom - top) == shown:
-        raise CannotCrop("O corte está do tamanho da imagem inteira.")
+        raise CannotCrop("crop_whole")
     if turn >= 5:  # gravada deitada: linhas e colunas trocadas
         left, top, right, bottom = top, left, bottom, right
     if turn in (2, 3, 7, 8):
@@ -133,7 +133,7 @@ def _compare(image: Image.Image, box: Box, result: bytes, margin: int) -> None:
         same = new.mode == image.mode and before.shape == after.shape
     inside = (slice(margin, -margin or None),) * 2
     if not same or not np.array_equal(before[inside], after[inside]):
-        raise CannotCrop("O corte não ficou idêntico ao original, então nada foi alterado.")
+        raise CannotCrop("crop_differs")
 
 
 # ---------------------------------------------------------------- PNG
@@ -152,7 +152,7 @@ def _chunks(data: bytes) -> list[tuple[bytes, bytes]]:
 
 def _check_png(data: bytes) -> None:
     if any(kind == b"acTL" for kind, _ in _chunks(data)):
-        raise CannotCrop("Esta imagem é animada, e o corte deixaria só o primeiro quadro.")
+        raise CannotCrop("crop_animated")
 
 
 def _crop_png(data: bytes, image: Image.Image, box: Box) -> bytes:
@@ -161,7 +161,7 @@ def _crop_png(data: bytes, image: Image.Image, box: Box) -> bytes:
     fresh = _chunks(output.getvalue())
     old_header, new_header = _chunks(data)[0][1], fresh[0][1]
     if old_header[8:10] != new_header[8:10]:  # bits por ponto e tipo de cor
-        raise CannotCrop("Este PNG usa um tipo de cor que o corte mudaria.")
+        raise CannotCrop("crop_png_color")
     pixels = [chunk for chunk in fresh if chunk[0] == b"IDAT"]
     width, height = box[2] - box[0], box[3] - box[1]
 
@@ -202,7 +202,7 @@ def _segments(data: bytes) -> list[tuple[int, bytes]]:
         end = position + 2 + struct.unpack_from(">H", data, position + 2)[0]
         parts.append((marker, data[position:end]))
         position = end
-    raise CannotCrop("Este JPEG está danificado.")
+    raise CannotCrop("crop_damaged")
 
 
 def _is_note(marker: int) -> bool:
@@ -213,11 +213,9 @@ def _is_note(marker: int) -> bool:
 def _check_jpeg(data: bytes, image: Image.Image) -> tuple[int, int]:
     layers = [(across, down) for _, across, down, _ in image.layer]
     if len(layers) not in (1, 3) or any(layer != (1, 1) for layer in layers[1:]):
-        raise CannotCrop("Este JPEG usa um tipo de cor que o corte mudaria.")
+        raise CannotCrop("crop_jpeg_color")
     if not data.rstrip(b"\0").endswith(b"\xff\xd9"):
-        raise CannotCrop(
-            "Este JPEG guarda outros dados depois da foto (como o vídeo da foto em movimento), e o corte os perderia."
-        )
+        raise CannotCrop("crop_extra_data")
     across, down = layers[0] if len(layers) == 3 else (1, 1)
     return 8 * across, 8 * down
 
@@ -226,7 +224,7 @@ def _crop_jpeg(data: bytes, box: Box) -> bytes:
     try:
         import jpeglib
     except ImportError:
-        raise CannotCrop("Falta a biblioteca que corta JPEG sem perda (jpeglib).") from None
+        raise CannotCrop("crop_no_library") from None
 
     left, top, right, bottom = box
     with tempfile.TemporaryDirectory(prefix="dupfinder") as folder:
@@ -253,7 +251,7 @@ def _crop_jpeg(data: bytes, box: Box) -> bytes:
         except CannotCrop:
             raise
         except Exception as error:
-            raise CannotCrop(f"Não consegui cortar este JPEG sem perda ({error}).") from None
+            raise CannotCrop("crop_failed", text=str(error)) from None
 
     notes = []
     for marker, part in _segments(data):

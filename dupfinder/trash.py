@@ -12,7 +12,7 @@ from pathlib import Path
 
 from send2trash import send2trash
 
-from .engine import QUARANTINE_NAME
+from .language import Refused
 
 
 def has_recycle_bin(folder: str) -> bool:
@@ -50,9 +50,9 @@ def _bin_disabled(volume_guid: str) -> bool:
     return False
 
 
-def quarantine(path: str, root: str) -> str:
+def quarantine(path: str, root: str, folder: str) -> str:
     source = Path(path)
-    target = Path(root) / QUARANTINE_NAME / source.relative_to(root)
+    target = Path(root) / folder / source.relative_to(root)
     target.parent.mkdir(parents=True, exist_ok=True)
     number = 1
     while target.exists():
@@ -62,10 +62,10 @@ def quarantine(path: str, root: str) -> str:
     return str(target)
 
 
-def discard(path: str, root: str, use_bin: bool) -> None:
+def discard(path: str, root: str, use_bin: bool, folder: str) -> None:
     if use_bin:
         send2trash(path)
         if os.path.exists(path):
-            raise OSError("O Windows não moveu o arquivo")
+            raise Refused("not_moved")
     else:
-        quarantine(path, root)
+        quarantine(path, root, folder)

@@ -16,7 +16,7 @@ from PIL import Image, ImageOps
 from PIL.PngImagePlugin import PngInfo
 
 from dupfinder import crop, saving, server
-from dupfinder.engine import QUARANTINE_NAME
+from dupfinder.engine import QUARANTINE
 
 from .test_dupfinder import FolderTest, scene
 
@@ -148,6 +148,7 @@ class EditingTest(FolderTest):
         for name in ("ação 1.png", "b.png", "c.png"):
             os.utime(self.root / name, ns=(1_600_000_000_123_456_700,) * 2)
         self.app = server.App()
+        self.app.set_language("pt")
         with mock.patch("dupfinder.trash.has_recycle_bin", return_value=False):
             self.app.start_scan(str(self.root), True)
             while self.app.phase != "pronto":
@@ -167,9 +168,9 @@ class EditingTest(FolderTest):
         self.assertEqual(after.st_birthtime_ns, before.st_birthtime_ns)
         with Image.open(self.path) as image:
             self.assertEqual(image.size, (600, 600))
-        saved = self.root / QUARANTINE_NAME / "ação 1 - original.png"
+        saved = self.root / QUARANTINE["pt"] / "ação 1 - original.png"
         self.assertEqual(saved.read_bytes(), data)
-        self.assertEqual(self.names(), sorted(["ação 1.png", "b.png", "c.png", QUARANTINE_NAME]))
+        self.assertEqual(self.names(), sorted(["ação 1.png", "b.png", "c.png", QUARANTINE["pt"]]))
 
     def test_nothing_stays_marked_as_a_copy_of_an_edited_image(self):
         (group,) = self.app.groups
@@ -186,6 +187,9 @@ class EditingTest(FolderTest):
         self.assertEqual([first["name"], second["name"]], ["ação 1 - corte.png", "ação 1 - corte 2.png"])
         self.assertEqual(self.path.read_bytes(), data)
         self.assertEqual(os.stat(self.root / first["name"]).st_mtime_ns, os.stat(self.path).st_mtime_ns)
+        self.app.set_language("en")
+        third = self.app.crop(self.app.scan_id, number, (100, 50, 700, 630), False)
+        self.assertEqual(third["name"], "ação 1 - crop.png")
         shown = self.app.groups_json()["groups"][0]
         self.assertTrue({first["id"], second["id"]} <= {photo["id"] for photo in shown})
 

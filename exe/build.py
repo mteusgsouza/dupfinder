@@ -1,10 +1,10 @@
-"""Gera dist/DupFinder.exe e dist/LICENCAS.txt.
+"""Gera dist/DupFinder.exe e dist/LICENSES.txt.
 
     .venv\\Scripts\\python -m pip install -r exe\\requirements.txt
     .venv\\Scripts\\python exe\\build.py
 
 O .exe leva junto bibliotecas de outras pessoas, algumas em GPL. Por isso, sempre que ele for
-distribuído, o LICENCAS.txt vai junto.
+distribuído, o LICENSES.txt vai junto.
 """
 
 import importlib.metadata as metadata
@@ -15,7 +15,7 @@ from pathlib import Path
 import jpeglib
 import PyInstaller.__main__
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 HOME = "https://github.com/mteusgsouza/dupfinder"
 
 HERE = Path(__file__).parent
@@ -32,14 +32,14 @@ LICENSES = """\
 DupFinder {version}
 {home}
 
-O código do DupFinder usa a licença MIT, que está logo abaixo. O DupFinder.exe também contém o
-Python e as bibliotecas listadas depois, cada uma com a sua licença.
+DupFinder's own code is under the MIT license, included right below. DupFinder.exe also contains
+Python and the libraries listed after it, each under its own license.
 
-Os componentes de leitura de HEIC (libheif, libde265 e x265) usam LGPL 3 e GPL 2. Por causa deles,
-o DupFinder.exe como um todo é distribuído nos termos da GPL. O código-fonte está nos endereços
-indicados em cada parte, e o do DupFinder, com o script que gera o .exe, em {home}
+The components that read HEIC (libheif, libde265 and x265) use LGPL 3 and GPL 2. Because of them,
+DupFinder.exe as a whole is distributed under the terms of the GPL. The source code is available at
+the addresses given in each section. DupFinder's, with the script that builds the .exe, is at {home}
 
-O WebView2 SDK, da Microsoft, tem a licença publicada em
+Microsoft's WebView2 SDK is under the license published at
 https://www.nuget.org/packages/Microsoft.Web.WebView2/
 """
 
@@ -47,16 +47,16 @@ VERSION_INFO = """\
 VSVersionInfo(
   ffi=FixedFileInfo(filevers={numbers}, prodvers={numbers}, mask=0x3F, flags=0, OS=0x40004, fileType=1),
   kids=[
-    StringFileInfo([StringTable("041604B0", [
+    StringFileInfo([StringTable("040904B0", [
       StringStruct("FileDescription", "DupFinder"),
       StringStruct("ProductName", "DupFinder"),
       StringStruct("CompanyName", "mteusgsouza"),
-      StringStruct("LegalCopyright", "Licença MIT. Veja LICENCAS.txt"),
+      StringStruct("LegalCopyright", "MIT License. See LICENSES.txt"),
       StringStruct("OriginalFilename", "DupFinder.exe"),
       StringStruct("FileVersion", "{version}"),
       StringStruct("ProductVersion", "{version}"),
     ])]),
-    VarFileInfo([VarStruct("Translation", [0x0416, 0x04B0])]),
+    VarFileInfo([VarStruct("Translation", [0x0409, 0x04B0])]),
   ],
 )
 """
@@ -65,10 +65,10 @@ VSVersionInfo(
 def main() -> None:
     BUILD.mkdir(exist_ok=True)
     DIST.mkdir(exist_ok=True)
-    version_file = BUILD / "versao.txt"
+    version_file = BUILD / "version.txt"
     numbers = (*map(int, VERSION.split(".")), 0)
     version_file.write_text(VERSION_INFO.format(version=VERSION, numbers=numbers), "utf-8")
-    (DIST / "LICENCAS.txt").write_text(licenses(), "utf-8-sig")
+    (DIST / "LICENSES.txt").write_text(licenses(), "utf-8-sig")
 
     # O jpeglib traz 24 versões da mesma biblioteca e só usa esta.
     jpeg = Path(jpeglib.__file__).parent / "cjpeglib" / "cjpeglib_6b.pyd"
@@ -85,7 +85,7 @@ def main() -> None:
         f"--distpath={DIST}", f"--workpath={BUILD}", f"--specpath={BUILD}",
     ])  # fmt: skip
     size = (DIST / "DupFinder.exe").stat().st_size / 1024**2
-    print(f"Pronto: {DIST / 'DupFinder.exe'} ({size:.0f} MB)")
+    print(f"Done: {DIST / 'DupFinder.exe'} ({size:.0f} MB)")
 
 
 def licenses() -> str:
@@ -105,7 +105,7 @@ def licenses() -> str:
             if ".dist-info" in str(file) and re.search(r"licen|copying", file.name, re.IGNORECASE)
         ]
         kind = about.get("License-Expression") or about.get("License") or ""
-        body = "\n\n".join([home, *dict.fromkeys(texts)] if texts else [home, f"Licença: {kind}"])
+        body = "\n\n".join([home, *dict.fromkeys(texts)] if texts else [home, f"License: {kind}"])
         parts.append(_part(f"{about['Name']} {package.version}", body))
     for file in sorted((HERE / "licenses").glob("*.txt")):
         parts.append(_part(file.stem.upper(), file.read_text("utf-8")))

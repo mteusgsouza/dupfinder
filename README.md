@@ -1,180 +1,152 @@
 # DupFinder
 
-Programa para Windows que encontra imagens repetidas ou muito parecidas em uma pasta, sugere qual manter e manda para a Lixeira só as que você confirmar.
+Find duplicate photos and screenshots in a folder, see which ones are worth keeping, and send the rest to the Recycle Bin. Nothing is deleted without your confirmation, and your images never leave your computer.
 
-![Tela do DupFinder com grupos de imagens parecidas. As que vão sair têm um X vermelho.](docs/tela.png)
+**Portable version for Windows:** [download `DupFinder.exe`](https://github.com/mteusgsouza/dupfinder/releases/latest) and open it, no installation.
 
-## Para que serve
+![Groups of similar images, with the ones marked for removal crossed out in red](docs/screenshot.png)
 
-Pastas de fotos e prints enchem de repetidas: a mesma foto salva duas vezes, a versão menor que veio pelo WhatsApp, dez prints seguidos da mesma cena. Conferir uma por uma demora, e apagar no olho é arriscado.
+## What it does
 
-O DupFinder faz a parte chata:
+### Finds
+- **Duplicates:** identical files, as well as the same image renamed, resized, recompressed, or converted to another format
+- **Photos of the same scene:** groups sequences of photos and screenshots with small differences between them
+- **Three similarity levels:** copies only, very similar, or similar
+- **Dual-monitor screenshots:** compares each half separately
 
-- **Acha as repetidas**, mesmo com outro nome, tamanho ou formato.
-- **Junta em grupos** e mostra lado a lado, com o motivo de cada sugestão.
-- **Sugere qual manter**, dando preferência à de melhor qualidade.
-- **Deixa a decisão com você.** Nada sai da pasta sem confirmação, e dá para restaurar depois.
-- **Corta PNG e JPEG sem perder qualidade**, sem precisar abrir outro programa.
+### Helps you choose
+- **Suggests which one to keep:** considers resolution, sharpness, and file size, and shows the reason
+- **Full-screen comparison:** switches between the images in a group in the same position, with zoom, so the differences stand out
 
-Tudo roda no seu computador. Nenhuma imagem é enviada para a internet.
+### Cleans up and edits
+- **Reversible removal:** images go to the Windows Recycle Bin, always with confirmation
+- **Lossless cropping:** for PNG and JPEG, with locked aspect ratio and preserved metadata
+- **Running total:** shows how many images and how much space you have already sent to the Recycle Bin
 
-## Como abrir
+**Supported formats:** JPG, PNG, WebP, GIF, BMP, TIFF, AVIF, and HEIC
 
-O DupFinder funciona no Windows 10 e 11, de duas formas. A tela e o total de imagens removidas são os mesmos nas duas.
+**Languages:** English and Brazilian Portuguese. DupFinder follows the Windows language, and you can change it on the start screen.
 
-### Pelo programa (.exe)
+## Requirements
 
-1. Abra a [página da versão mais recente](https://github.com/mteusgsouza/dupfinder/releases/latest) e baixe o `DupFinder.exe`.
-2. Dê dois cliques nele.
+- Windows 10 or 11 (64-bit)
+- [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/), already included in Windows 11
 
-Ele abre em uma janela própria, em alguns segundos, e não precisa de instalação nem do Python.
+## How to use
 
-O programa não tem assinatura digital, que é paga. Por isso, na primeira vez, o Windows pode mostrar "O Windows protegeu o computador". Clique em **Mais informações** e depois em **Executar assim mesmo**. Se preferir não confiar no arquivo pronto, use o código, como explicado a seguir, ou [gere o seu .exe](#gerar-o-exe).
+1. Download `DupFinder.exe` from the [latest release](https://github.com/mteusgsouza/dupfinder/releases/latest) and open it. If SmartScreen shows "Windows protected your PC", click **More info > Run anyway**.
+2. Choose a folder and click **Find duplicates**. Subfolders are included by default.
+3. Review the groups. The first image in each group is the suggested one to keep, and the ones crossed out in red are marked for removal. Click an image to mark or unmark it.
+4. Not sure? Click **Compare** to see the images in full screen.
+5. Click **Move to Recycle Bin** and confirm. Disk space is freed when you empty the Recycle Bin.
 
-### Pelo código
+### What comes pre-marked
 
-Você precisa do [Python](https://www.python.org/downloads/) 3.12 ou mais novo.
-
-1. Nesta página, clique em **Code** e depois em **Download ZIP**. Extraia o arquivo em uma pasta.
-2. Dê dois cliques em `DupFinder.bat`.
-
-Na primeira vez ele instala o que precisa, o que leva cerca de 1 minuto e usa a internet. Depois disso, abre direto no navegador e funciona sem conexão.
-
-Deixe a janela preta aberta enquanto usa. Para encerrar, feche-a.
-
-## Como usar
-
-1. Escolha a pasta e clique em **Procurar repetidas**. As subpastas entram junto, a menos que você desmarque a opção.
-2. Veja os grupos. A primeira imagem de cada um é a que o programa sugere manter, e as que têm um X vermelho estão marcadas para sair.
-3. Clique em uma imagem para marcar ou desmarcar. Em cada grupo, **Aceitar sugestão** marca todas menos a primeira, e **Manter todas** desmarca tudo.
-4. Na dúvida, clique em **Comparar** para ver as imagens grandes.
-5. A barra de baixo mostra quantas estão selecionadas e quanto ocupam. Clique em **Mover para a Lixeira** e confirme.
-
-O espaço no disco só é liberado quando você esvazia a Lixeira.
-
-### O que já vem marcado
-
-| O que aparece | O que significa | Vem marcada? |
+| Type | Meaning | Marked for removal? |
 |---|---|---|
-| Arquivo idêntico | Mesmo arquivo, byte a byte | Sim |
-| Resolução menor, menos nítida, arquivo menor, mesma imagem | Mesma imagem salva de outro jeito: WhatsApp, redimensionada, outro formato | Sim |
-| Parecida | Mesma cena: fotos ou prints em sequência, recorte leve, legenda | Não, você decide |
+| Identical file | Same content, byte by byte | Yes |
+| Same image | Different resolution, compression, sharpness, or format | Yes |
+| Similar | Same scene: photo or screenshot sequences, slight crop, added caption | No, you decide |
 
-### Quanto as imagens podem ser diferentes
+### Similarity levels
 
-O seletor no alto da tela muda o que entra no mesmo grupo:
-
-| Nível | O que junta |
+| Level | Groups together |
 |---|---|
-| **Só cópias** | Apenas a mesma imagem, mesmo que em outro tamanho ou formato |
-| **Muito parecidas** (padrão) | As cópias e também imagens quase iguais, como prints seguidos |
-| **Parecidas** | Aceita diferenças maiores, então pede mais atenção na hora de escolher |
+| **Copies only** | The same image, in any size or format |
+| **Very similar** (default) | Copies and nearly identical images, such as back-to-back screenshots |
+| **Similar** | Copies and images with larger differences |
 
-Se a pasta tem muitas imagens, comece por **Só cópias**, limpe tudo e depois passe para **Muito parecidas**.
+For large folders, start with **Copies only**, clean up, and then switch to **Very similar**.
 
-### Atalhos ao comparar
+### Keyboard shortcuts
 
-| Tecla | O que faz |
+| Key | Comparing | Cropping |
+|---|---|---|
+| Arrows | Previous or next image | Move the area |
+| Shift + arrows | | Resize the area |
+| D or Space | Mark or unmark the image | |
+| P | | Next aspect ratio |
+| Esc | Close | Cancel |
+
+## Cropping
+
+Open an image with **Compare**, click **Crop**, and drag to select the part you want to keep.
+
+- **Aspect ratios:** free, original, 16:9, 9:16, 4:3, 1:1, and 4:5
+- **Dual-monitor screenshots:** **Left screen** and **Right screen** select one half
+- **Save as copy:** creates `name - crop.ext` in the same folder and keeps the original
+- **Replace original:** keeps the file name and moves the original to the Recycle Bin as `name - original.ext`
+
+PNG files can be cropped at any position. In JPEG files, the start of the crop snaps to 8 or 16 px steps, which avoids recompressing the image. Other formats, animations, and photos with embedded HDR or video can't be cropped.
+
+Dates, color profile, DPI, and camera data are preserved. The result is compared with the original before saving.
+
+## How it decides
+
+**Copies.** Identical files are matched by content. For the rest, small versions of each image are compared first, and the candidates are then checked block by block at a higher resolution. This keeps apart images with the same layout but different content, such as two receipts from the same bank.
+
+**Similar images.** Each image is compared against what is usual in that folder. In screenshots of the same stream or game, the scenery repeats, so two images are only grouped when they are much closer to each other than the rest. Images saved a few seconds apart get a more flexible limit.
+
+**Which one to keep.** Among copies, in this order: highest resolution, sharpest (PNG, BMP, and TIFF), largest file, name without a copy suffix such as "(1)", oldest file. Among similar images of the same size, the one closest to the others in the group.
+
+## Good to know
+
+- USB drives and network folders have no Recycle Bin. Images from them go to a `_DupFinder_removed` folder inside the chosen folder (`_DupFinder_removidas` in Portuguese).
+- Files changed after the scan are not touched. The same goes for a copy whose original is no longer in the folder.
+- To reset the running total, close the program and delete `%LOCALAPPDATA%\DupFinder\historico.json`.
+
+## Limitations
+
+- No support for video or RAW photos
+- Mirrored, rotated, or heavily cropped images (more than about 10%) are not detected
+- Black-and-white versions or images with very different brightness may be missed
+- Game screens that differ only in numbers or text may be grouped as similar
+
+## Development
+
+Python backend using `http.server`, with no framework. HTML, CSS, and JavaScript frontend, with no build step. The executable uses pywebview for the window and PyInstaller for packaging.
+
+Requires [Python](https://www.python.org/downloads/) 3.12 or later.
+
+```powershell
+git clone https://github.com/mteusgsouza/dupfinder.git
+```
+
+Run `DupFinder.bat`. On the first run it creates the `.venv` and installs the dependencies, then opens the interface in the browser.
+
+| Path | Contents |
 |---|---|
-| Setas | Trocam uma imagem pela outra no mesmo lugar, o que deixa as diferenças evidentes |
-| D | Marca ou desmarca a imagem aberta |
-| Esc | Fecha |
+| `dupfinder/engine.py` | Reading, comparison, and selection. Limits are in `COPY`, `LEVELS`, and `CLOSE_BLOCK` |
+| `dupfinder/scene.py` | Scene grouping |
+| `dupfinder/server.py` | Local server and API, bound to `127.0.0.1` |
+| `dupfinder/web/` | Interface |
+| `dupfinder/web/texts.js` | All interface text, in both languages |
+| `dupfinder/language.py` | Language setting and server messages |
+| `dupfinder/window.py` | Executable window |
+| `dupfinder/crop.py` | Lossless cropping |
+| `dupfinder/saving.py` | Saving and replacing files |
+| `dupfinder/trash.py` | Recycle Bin and `_DupFinder_removed` |
+| `exe/` | Executable build |
 
-Clique na imagem para ampliar.
-
-### Total já removido
-
-No alto fica o total que já foi para a Lixeira, somando todas as vezes que você usou o programa. Para zerar, feche o DupFinder e apague o arquivo `historico.json`, que fica na pasta `%LOCALAPPDATA%\DupFinder`. Cole esse endereço no Explorador de Arquivos para chegar lá.
-
-## Cortar e editar
-
-Abra a imagem em **Comparar**, clique em **Cortar** e arraste para escolher a parte que fica.
-
-- **Proporção:** ao escolher 16:9, 1:1 ou outra, ela fica travada e você só muda o tamanho e a posição. A tecla **P** passa para a próxima.
-- **Teclado:** as setas movem a área, e Shift com as setas muda o tamanho.
-- **Print de dois monitores:** use **Tela esquerda** ou **Tela direita**.
-- **Salvar como cópia** cria "nome - corte.png" ao lado e não toca na original.
-- **Substituir a original** mantém o nome do arquivo e manda a original para a Lixeira como "nome - original.png".
-
-O corte mantém data, perfil de cor, DPI e dados da câmera. Só mudam as medidas anotadas, e a miniatura embutida da foto inteira é apagada. Antes de salvar, o programa compara o resultado com a original e desiste se algo estiver diferente.
-
-| Formato | Como corta |
-|---|---|
-| PNG | Em qualquer ponto |
-| JPEG | O começo do corte encaixa de 8 em 8 ou de 16 em 16 pontos. Sem isso, a foto teria que ser comprimida de novo |
-| Outros formatos, imagens animadas e fotos com HDR ou vídeo embutido | Não corta e avisa o motivo, para não perder nada |
-
-**Abrir no app padrão** abre a imagem no programa padrão do Windows, para desenhar, escrever ou ajustar cores. Esse programa salva do jeito dele, então a qualidade e a data podem mudar.
-
-## Como ele decide
-
-### Se duas imagens são a mesma
-
-1. Lê cada arquivo e guarda um resumo dele: a assinatura do conteúdo e algumas miniaturas.
-2. Compara os resumos para achar candidatas a cópia, o que é rápido mesmo com milhares de imagens.
-3. Reabre as candidatas e compara em resolução maior, pedaço por pedaço. É isso que separa dois comprovantes do mesmo banco com valores diferentes.
-
-### Se são só parecidas
-
-- **Compara com o resto da pasta.** Em prints de uma live ou de um jogo, o cenário se repete em todos. Duas imagens só entram no mesmo grupo se estiverem bem mais próximas entre si do que é comum naquela cena.
-- **Usa o horário do arquivo como apoio.** Imagens salvas com poucos segundos de diferença ganham um limite mais folgado, mas ainda precisam ser parecidas. Se muitos arquivos têm o mesmo horário, como em uma pasta copiada de uma vez, o horário é ignorado.
-- **Entende print de dois monitores.** Cada metade é comparada em separado.
-
-### Qual manter
-
-Entre cópias, a ordem de preferência é:
-
-1. maior resolução;
-2. mais nítida (só em PNG, BMP e TIFF);
-3. arquivo maior;
-4. nome sem "(1)" ou "Cópia";
-5. arquivo mais antigo.
-
-Entre parecidas do mesmo tamanho, fica a que mais se parece com as outras do grupo. O programa não avalia se alguém piscou ou qual pose ficou melhor.
-
-## Segurança e privacidade
-
-- As imagens vão para a Lixeira do Windows, de onde dá para restaurar.
-- Pendrives e pastas de rede não têm Lixeira. Neles, as imagens vão para a pasta `_DupFinder_removidas`, dentro da pasta escolhida, e não entram no total.
-- Se um arquivo mudou depois da leitura, ou se a imagem que ficaria sumiu, ele não é tocado e o programa avisa.
-- A página só pode ser aberta no seu próprio computador, não por outros aparelhos da rede.
-
-## Limites
-
-- Lê JPG, PNG, WebP, GIF, BMP, TIFF, AVIF e HEIC. Não compara vídeos nem fotos RAW.
-- Não encontra imagens espelhadas, giradas à mão ou com recorte grande (acima de uns 10%). Versões em preto e branco ou com brilho muito alterado também podem escapar.
-- Telas de jogo iguais com números ou textos diferentes (placar, ficha de jogador) ainda podem aparecer como parecidas.
-
-## Para mexer no código
-
-O servidor é Python puro, sem framework, e a tela é HTML, CSS e JavaScript sem etapa de build.
-
-| Arquivo | O que faz |
-|---|---|
-| `dupfinder/engine.py` | Leitura, comparação e escolha. Os limites ficam em `COPY`, `LEVELS` e `CLOSE_BLOCK` |
-| `dupfinder/scene.py` | Decide quais imagens diferentes mostram a mesma cena |
-| `dupfinder/server.py` | Servidor local que atende a tela |
-| `dupfinder/web/` | A tela |
-| `dupfinder/window.py` | Janela própria, usada pelo .exe |
-| `dupfinder/crop.py` e `dupfinder/saving.py` | Corte sem perda e troca segura do arquivo |
-| `dupfinder/trash.py` | Lixeira e pasta separada |
-| `exe/` | Geração do .exe |
-
-Abra o `DupFinder.bat` uma vez para criar o ambiente. Depois, para rodar pelo terminal:
+Run from the terminal:
 
 ```powershell
 .venv\Scripts\python -m dupfinder
 ```
 
-As opções são `--port` (a porta padrão é 8765), `--no-browser` (não abre o navegador) e `--history` (outro arquivo para o total removido).
+| Option | Description |
+|---|---|
+| `--port` | Server port (default: 8765) |
+| `--no-browser` | Don't open the browser |
+| `--history` | Path to the running total file. The language setting is saved next to it |
 
-Para rodar os testes:
+Run the tests:
 
 ```powershell
 .venv\Scripts\python -m unittest
 ```
 
-### Gerar o .exe
+Build the executable:
 
 ```powershell
 .venv\Scripts\python -m pip install -r exe\requirements.txt
@@ -184,10 +156,10 @@ Para rodar os testes:
 .venv\Scripts\python exe\build.py
 ```
 
-O resultado fica na pasta `dist`: o `DupFinder.exe` e o `LICENCAS.txt`, com as licenças das bibliotecas que vão dentro dele. Ao distribuir o programa, mande os dois juntos.
+The output goes to `dist`: `DupFinder.exe` and `LICENSES.txt`, which must be distributed together.
 
-## Licença
+## License
 
-O código usa a licença [MIT](LICENSE). Você pode usar, modificar e distribuir, desde que mantenha o aviso de autoria.
+The code is under the [MIT](LICENSE) license.
 
-O `DupFinder.exe` leva junto bibliotecas de outras pessoas. As que leem HEIC são GPL, então o .exe como um todo segue a GPL. Os detalhes estão no `LICENCAS.txt` que o acompanha.
+The executable bundles libheif and libde265 (LGPL-3.0) and x265 (GPL-2.0), used to read HEIC, and is distributed under the GPL. The full licenses are in `LICENSES.txt`, in the release.

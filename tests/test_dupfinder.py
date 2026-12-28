@@ -3,9 +3,11 @@
 Nada aqui usa a Lixeira de verdade: a remoção é testada com a pasta separada.
 """
 
+import ast
 import json
 import os
 import random
+import re
 import shutil
 import tempfile
 import threading
@@ -20,7 +22,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from dupfinder import engine, server
 from dupfinder import scene as scenes
-from dupfinder.engine import QUARANTINE_NAME, Library, find_images, looks_like_copy
+from dupfinder.engine import QUARANTINE, Library, find_images, looks_like_copy
 
 
 def scene(seed: int, size=(1200, 800)) -> Image.Image:
@@ -186,7 +188,7 @@ class EngineTest(FolderTest):
         self.assertEqual(self.groups("parecidas"), [])
 
     def test_quarantine_folder_and_subfolder_option(self):
-        for folder in (".", "sub", QUARANTINE_NAME):
+        for folder in (".", "sub", *QUARANTINE.values()):
             (self.root / folder).mkdir(exist_ok=True)
             scene(1, (300, 200)).save(self.root / folder / "a.png")
         self.assertEqual(len(list(find_images(str(self.root)))), 2)
@@ -206,6 +208,7 @@ class RemovalTest(FolderTest):
         scene(1).save(self.root / "a.png")
         shutil.copy2(self.root / "a.png", self.root / "sub" / "b.png")
         self.app = server.App()
+        self.app.set_language("pt")
         with mock.patch("dupfinder.trash.has_recycle_bin", return_value=False):
             self.app.start_scan(str(self.root), True)
             self.wait()
@@ -228,7 +231,7 @@ class RemovalTest(FolderTest):
         self.assertEqual((result["count"], result["problems"]), (1, []))
         self.assertTrue((self.root / "a.png").exists())
         self.assertFalse((self.root / "sub" / "b.png").exists())
-        self.assertTrue((self.root / QUARANTINE_NAME / "sub" / "b.png").exists())
+        self.assertTrue((self.root / QUARANTINE["pt"] / "sub" / "b.png").exists())
         self.assertEqual(self.app.groups, [])
 
     def test_keeps_the_copy_when_the_original_disappeared(self):
@@ -290,7 +293,7 @@ class RemovalTest(FolderTest):
         started, release = threading.Event(), threading.Event()
         gone = []
 
-        def slow(path, root, use_bin):
+        def slow(path, *rest):
             started.set()
             release.wait(5)
             gone.append(path)
@@ -344,9 +347,43 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.status("/api/cancel", {}, X_DupFinder="1"), 200)
 
     def test_folder_window_can_be_replaced(self):
-        other = server.create_server(0, pick=lambda start: start + "/escolhida")
+        other = server.create_server(0, pick=lambda start, language: f"{start}/{language}")
         self.addCleanup(other.server_close)
-        self.assertEqual(other.RequestHandlerClass.pick("C:"), "C:/escolhida")
+        self.assertEqual(other.RequestHandlerClass.pick("C:", "en"), "C:/en")
+
+
+class LanguageTest(FolderTest):
+    def test_choice_is_kept_and_a_damaged_file_follows_windows(self):
+        history = self.root / "nova" / "historico.json"
+        for language in ("en", "pt"):
+            server.App(history).set_language(language)
+            self.assertEqual(server.App(history).state()["language"], language)
+        (history.parent / "config.json").write_text("{estragado", "utf-8")
+        with mock.patch("dupfinder.language.system_language", return_value="en"):
+            self.assertEqual(server.App(history).state()["language"], "en")
+        with self.assertRaises(server.UserError):
+            server.App(history).set_language("xx")
+
+    def test_every_text_exists_in_both_languages(self):
+        code = Path(server.__file__).parent
+        _, pt, en = re.split(r"^  (?:pt|en): \{$", (code / "web" / "texts.js").read_text("utf-8"), flags=re.M)
+        pt, en = (re.findall(r"^    (\w+):", block, re.M) for block in (pt, en))
+        self.assertEqual(pt, en)
+        self.assertEqual(len(pt), len(set(pt)))
+
+        used = set(re.findall(r'data-t(?:-\w+)?="(\w+)"', (code / "web" / "index.html").read_text("utf-8")))
+        for call in re.findall(r"\bt\(([^()]*(?:\([^()]*\))?[^()]*)\)", (code / "web" / "app.js").read_text("utf-8")):
+            used |= set(re.findall(r'(?<!== )"(\w+)"', call))
+        for path in code.glob("*.py"):
+            for node in ast.walk(ast.parse(path.read_text("utf-8"))):
+                if isinstance(node, ast.Call) and node.args and getattr(node.func, "id", "") in (
+                    "message", "UserError", "Refused", "CannotCrop"
+                ):  # fmt: skip
+                    choice = node.args[0]
+                    options = [choice.body, choice.orelse] if isinstance(choice, ast.IfExp) else [choice]
+                    used |= {o.value for o in options if isinstance(o, ast.Constant)}
+        self.assertGreater(len(used), 100)
+        self.assertEqual(used - set(pt), set())
 
 
 if __name__ == "__main__":
